@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>영어퀴즈게임 - 동생을 위한 영어학습</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 800px;
+            width: 100%;
+        }
+        
+        h1 {
+            color: #4a5568;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .score-display {
+            font-size: 1.5em;
+            color: #2d3748;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        
+        .question-container {
+            background: #f7fafc;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 20px 0;
+            border: 3px solid #e2e8f0;
+        }
+        
+        .english-word {
+            font-size: 3em;
+            color: #2b6cb0;
+            font-weight: bold;
+            margin: 20px 0;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        
+        .options-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin: 30px 0;
+        }
+        
+        .option-btn {
+            background: linear-gradient(45deg, #4299e1, #3182ce);
+            color: white;
+            border: none;
+            border-radius: 15px;
+            padding: 20px;
+            font-size: 1.3em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(66, 153, 225, 0.3);
+            pointer-events: auto;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+        
+        .option-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(66, 153, 225, 0.4);
+        }
+        
+        .option-btn.correct {
+            background: linear-gradient(45deg, #48bb78, #38a169);
+            animation: correctPulse 0.6s ease;
+        }
+        
+        .option-btn.wrong {
+            background: linear-gradient(45deg, #f56565, #e53e3e);
+            animation: wrongShake 0.6s ease;
+        }
+        
+        .option-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+        
+        @keyframes correctPulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        @keyframes wrongShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        
+        .feedback {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin: 20px 0;
+            min-height: 40px;
+        }
+        
+        .correct-feedback {
+            color: #38a169;
+        }
+        
+        .wrong-feedback {
+            color: #e53e3e;
+        }
+        
+        .next-btn {
+            background: linear-gradient(45deg, #ed8936, #dd6b20);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.3s ease;
+            pointer-events: auto;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+        
+        .next-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(237, 137, 54, 0.4);
+        }
+        
+        .level-indicator {
+            background: #e2e8f0;
+            border-radius: 20px;
+            padding: 10px 20px;
+            margin-bottom: 20px;
+            display: inline-block;
+            font-weight: bold;
+            color: #4a5568;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 5px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        
+                 .progress-fill {
+             height: 100%;
+             background: linear-gradient(90deg, #48bb78, #38a169);
+             width: 0%;
+             transition: width 0.5s ease;
+         }
+         
+         .pronunciation-container {
+             background: #e6f3ff;
+             border-radius: 15px;
+             padding: 20px;
+             margin: 20px 0;
+             border: 2px solid #b3d9ff;
+         }
+         
+         .pronunciation-text {
+             font-size: 1.8em;
+             color: #1a365d;
+             font-weight: bold;
+             margin: 10px 0;
+             font-family: 'Arial', sans-serif;
+         }
+         
+         .pronunciation-label {
+             font-size: 1.1em;
+             color: #2d3748;
+             margin-bottom: 10px;
+             font-weight: bold;
+         }
+         
+         .audio-btn {
+             background: linear-gradient(45deg, #9f7aea, #805ad5);
+             color: white;
+             border: none;
+             border-radius: 50px;
+             padding: 12px 20px;
+             font-size: 1em;
+             font-weight: bold;
+             cursor: pointer;
+             margin: 10px 5px;
+             transition: all 0.3s ease;
+             box-shadow: 0 4px 15px rgba(159, 122, 234, 0.3);
+             pointer-events: auto;
+             user-select: none;
+             -webkit-user-select: none;
+             -moz-user-select: none;
+             -ms-user-select: none;
+         }
+         
+         .audio-btn:hover {
+             transform: translateY(-2px);
+             box-shadow: 0 6px 20px rgba(159, 122, 234, 0.4);
+         }
+         
+         .audio-btn:active {
+             transform: translateY(0);
+         }
+         
+         .pronunciation-hint {
+             font-size: 0.9em;
+             color: #4a5568;
+             font-style: italic;
+             margin-top: 10px;
+         }
+         
+         .gem-display {
+             background: linear-gradient(45deg, #ffd700, #ffed4e);
+             border-radius: 20px;
+             padding: 15px 25px;
+             margin: 20px 0;
+             display: inline-block;
+             font-weight: bold;
+             color: #8b4513;
+             font-size: 1.3em;
+             box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3);
+             border: 2px solid #ffed4e;
+         }
+         
+         .gem-icon {
+             font-size: 1.5em;
+             margin-right: 8px;
+             animation: gemSparkle 2s infinite;
+         }
+         
+         @keyframes gemSparkle {
+             0%, 100% { transform: scale(1) rotate(0deg); }
+             25% { transform: scale(1.1) rotate(5deg); }
+             50% { transform: scale(1.2) rotate(-5deg); }
+             75% { transform: scale(1.1) rotate(5deg); }
+         }
+         
+         .gem-earned {
+             position: fixed;
+             top: 50%;
+             left: 50%;
+             transform: translate(-50%, -50%);
+             background: linear-gradient(45deg, #ffd700, #ffed4e);
+             color: #8b4513;
+             padding: 20px 30px;
+             border-radius: 20px;
+             font-size: 2em;
+             font-weight: bold;
+             z-index: 1000;
+             box-shadow: 0 10px 30px rgba(255, 215, 0, 0.5);
+             animation: gemEarnedAnimation 1.5s ease-out forwards;
+             pointer-events: none;
+         }
+         
+         @keyframes gemEarnedAnimation {
+             0% { 
+                 opacity: 0; 
+                 transform: translate(-50%, -50%) scale(0.5); 
+             }
+             20% { 
+                 opacity: 1; 
+                 transform: translate(-50%, -50%) scale(1.2); 
+             }
+             80% { 
+                 opacity: 1; 
+                 transform: translate(-50%, -50%) scale(1); 
+             }
+             100% { 
+                 opacity: 0; 
+                 transform: translate(-50%, -50%) scale(0.8) translateY(-50px); 
+             }
+         }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🌟 영어퀴즈게임 🌟</h1>
+        <div class="level-indicator">Level 1: 초급</div>
+        <div class="score-display">점수: <span id="score">0</span>점</div>
+        <div class="gem-display">
+            <span class="gem-icon">💎</span>보석: <span id="gemCount">0</span>개
+        </div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress"></div>
+        </div>
+        
+                 <div class="question-container">
+             <div class="english-word" id="englishWord">Apple</div>
+             
+             <!-- 발음 표시 영역 (중급 이상에서만 표시) -->
+             <div class="pronunciation-container" id="pronunciationContainer" style="display: none;">
+                 <div class="pronunciation-label">🔊 발음</div>
+                 <div class="pronunciation-text" id="pronunciationText">/ˈæpəl/</div>
+                 <button class="audio-btn" id="audioBtn">
+                     🔊 발음 듣기
+                 </button>
+                 <div class="pronunciation-hint" id="pronunciationHint">
+                     💡 힌트: "애플"이라고 발음해요!
+                 </div>
+             </div>
+             
+             <div class="feedback" id="feedback"></div>
+         </div>
+        
+        <div class="options-container" id="optionsContainer">
+            <!-- 옵션 버튼들이 여기에 동적으로 생성됩니다 -->
+        </div>
+        
+        <button class="next-btn" id="nextBtn" style="display: none;">다음 문제</button>
+    </div>
+
+    <script>
+                 // 게임 데이터
+         const quizData = [
+             // 초급 레벨
+             { english: "Apple", korean: "사과", level: 1, pronunciation: "/ˈæpəl/", hint: "애플" },
+             { english: "Cat", korean: "고양이", level: 1, pronunciation: "/kæt/", hint: "캣" },
+             { english: "Dog", korean: "개", level: 1, pronunciation: "/dɔːɡ/", hint: "도그" },
+             { english: "Book", korean: "책", level: 1, pronunciation: "/bʊk/", hint: "북" },
+             { english: "House", korean: "집", level: 1, pronunciation: "/haʊs/", hint: "하우스" },
+             { english: "Tree", korean: "나무", level: 1, pronunciation: "/triː/", hint: "트리" },
+             { english: "Water", korean: "물", level: 1, pronunciation: "/ˈwɔːtər/", hint: "워터" },
+             { english: "Sun", korean: "태양", level: 1, pronunciation: "/sʌn/", hint: "선" },
+             { english: "Moon", korean: "달", level: 1, pronunciation: "/muːn/", hint: "문" },
+             { english: "Star", korean: "별", level: 1, pronunciation: "/stɑːr/", hint: "스타" },
+             
+             // 중급 레벨
+             { english: "Beautiful", korean: "아름다운", level: 2, pronunciation: "/ˈbjuːtɪfəl/", hint: "뷰티풀" },
+             { english: "Important", korean: "중요한", level: 2, pronunciation: "/ɪmˈpɔːrtənt/", hint: "임포턴트" },
+             { english: "Difficult", korean: "어려운", level: 2, pronunciation: "/ˈdɪfɪkəlt/", hint: "디피컬트" },
+             { english: "Interesting", korean: "흥미로운", level: 2, pronunciation: "/ˈɪntrəstɪŋ/", hint: "인터레스팅" },
+             { english: "Dangerous", korean: "위험한", level: 2, pronunciation: "/ˈdeɪndʒərəs/", hint: "데인저러스" },
+             { english: "Comfortable", korean: "편안한", level: 2, pronunciation: "/ˈkʌmftəbəl/", hint: "컴퍼터블" },
+             { english: "Expensive", korean: "비싼", level: 2, pronunciation: "/ɪkˈspensɪv/", hint: "익스펜시브" },
+             { english: "Delicious", korean: "맛있는", level: 2, pronunciation: "/dɪˈlɪʃəs/", hint: "딜리셔스" },
+             { english: "Wonderful", korean: "훌륭한", level: 2, pronunciation: "/ˈwʌndərfəl/", hint: "원더풀" },
+             { english: "Amazing", korean: "놀라운", level: 2, pronunciation: "/əˈmeɪzɪŋ/", hint: "어메이징" },
+             
+             // 고급 레벨
+             { english: "Magnificent", korean: "장엄한", level: 3, pronunciation: "/mæɡˈnɪfɪsənt/", hint: "매그니피센트" },
+             { english: "Extraordinary", korean: "비범한", level: 3, pronunciation: "/ɪkˈstrɔːrdəneri/", hint: "익스트라오디너리" },
+             { english: "Sophisticated", korean: "세련된", level: 3, pronunciation: "/səˈfɪstɪkeɪtɪd/", hint: "소피스티케이티드" },
+             { english: "Enthusiastic", korean: "열정적인", level: 3, pronunciation: "/ɪnˌθuːziˈæstɪk/", hint: "인투지애스틱" },
+             { english: "Mysterious", korean: "신비로운", level: 3, pronunciation: "/mɪˈstɪriəs/", hint: "미스티리어스" },
+             { english: "Tremendous", korean: "엄청난", level: 3, pronunciation: "/trɪˈmendəs/", hint: "트리멘더스" },
+             { english: "Spectacular", korean: "장관의", level: 3, pronunciation: "/spekˈtækjələr/", hint: "스펙태큘러" },
+             { english: "Phenomenal", korean: "현상적인", level: 3, pronunciation: "/fəˈnɑːmɪnəl/", hint: "퍼나미널" },
+             { english: "Incredible", korean: "믿을 수 없는", level: 3, pronunciation: "/ɪnˈkredəbəl/", hint: "인크레더블" },
+             { english: "Fantastic", korean: "환상적인", level: 3, pronunciation: "/fænˈtæstɪk/", hint: "판태스틱" }
+         ];
+
+        // 게임 상태
+        let currentLevel = 1;
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let gemCount = 0;
+        let currentQuestion = null;
+        let questionsAnswered = 0;
+        let totalQuestions = 10;
+
+        // 현재 레벨에 맞는 문제들만 필터링
+        function getCurrentLevelQuestions() {
+            return quizData.filter(q => q.level === currentLevel);
+        }
+
+        // 랜덤 문제 선택
+        function getRandomQuestion() {
+            const levelQuestions = getCurrentLevelQuestions();
+            const randomIndex = Math.floor(Math.random() * levelQuestions.length);
+            return levelQuestions[randomIndex];
+        }
+
+        // 잘못된 선택지 생성
+        function generateWrongOptions(correctAnswer, level) {
+            const allQuestions = quizData.filter(q => q.level === level && q.korean !== correctAnswer);
+            const wrongOptions = [];
+            
+            while (wrongOptions.length < 3) {
+                const randomIndex = Math.floor(Math.random() * allQuestions.length);
+                const option = allQuestions[randomIndex].korean;
+                if (!wrongOptions.includes(option)) {
+                    wrongOptions.push(option);
+                }
+            }
+            
+            return wrongOptions;
+        }
+
+        // 문제 표시 (완전히 새로 작성)
+        function displayQuestion() {
+            console.log('=== 새로운 문제 표시 시작 ===');
+            currentQuestion = getRandomQuestion();
+            console.log('현재 문제:', currentQuestion);
+            
+            const wrongOptions = generateWrongOptions(currentQuestion.korean, currentLevel);
+            const allOptions = [currentQuestion.korean, ...wrongOptions];
+            
+            // 선택지 섞기
+            for (let i = allOptions.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [allOptions[i], allOptions[j]] = [allOptions[j], allOptions[i]];
+            }
+            
+            // HTML 업데이트
+            document.getElementById('englishWord').textContent = currentQuestion.english;
+            document.getElementById('feedback').textContent = '';
+            document.getElementById('nextBtn').style.display = 'none';
+            
+            // 발음 표시 (중급 이상에서만)
+            const pronunciationContainer = document.getElementById('pronunciationContainer');
+            if (currentLevel >= 2) {
+                pronunciationContainer.style.display = 'block';
+                document.getElementById('pronunciationText').textContent = currentQuestion.pronunciation;
+                document.getElementById('pronunciationHint').textContent = `💡 힌트: "${currentQuestion.hint}"라고 발음해요!`;
+            } else {
+                pronunciationContainer.style.display = 'none';
+            }
+            
+            // 선택지 버튼 생성 (완전히 새로)
+            const optionsContainer = document.getElementById('optionsContainer');
+            optionsContainer.innerHTML = '';
+            
+            allOptions.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.className = 'option-btn';
+                button.textContent = option;
+                button.setAttribute('data-option', option);
+                button.setAttribute('data-index', index);
+                
+                // 직접적인 이벤트 바인딩
+                button.addEventListener('click', function(event) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    console.log('🔥 버튼 클릭됨!', option);
+                    handleAnswerClick(option, button);
+                });
+                
+                optionsContainer.appendChild(button);
+            });
+            
+            // 발음 버튼 이벤트 (중급 이상에서만)
+            if (currentLevel >= 2) {
+                const audioBtn = document.getElementById('audioBtn');
+                if (audioBtn) {
+                    // 기존 이벤트 제거
+                    audioBtn.replaceWith(audioBtn.cloneNode(true));
+                    const newAudioBtn = document.getElementById('audioBtn');
+                    
+                    newAudioBtn.addEventListener('click', function(event) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        console.log('🔊 발음 버튼 클릭됨!');
+                        playPronunciation();
+                    });
+                }
+            }
+            
+            console.log('=== 문제 표시 완료 ===');
+            updateProgress();
+        }
+        
+        // 답안 클릭 처리 (새로운 함수)
+        function handleAnswerClick(selectedAnswer, buttonElement) {
+            console.log('답안 처리 시작:', selectedAnswer);
+            
+            if (buttonElement.disabled) {
+                console.log('이미 답을 선택했습니다.');
+                return;
+            }
+            
+            const isCorrect = selectedAnswer === currentQuestion.korean;
+            console.log('정답 여부:', isCorrect);
+            
+            // 모든 버튼 비활성화
+            const allButtons = document.querySelectorAll('.option-btn');
+            allButtons.forEach(btn => {
+                btn.disabled = true;
+                btn.style.pointerEvents = 'none';
+                
+                if (btn.textContent === currentQuestion.korean) {
+                    btn.classList.add('correct');
+                } else if (btn === buttonElement && !isCorrect) {
+                    btn.classList.add('wrong');
+                }
+            });
+            
+            // 피드백 표시
+            const feedback = document.getElementById('feedback');
+            if (isCorrect) {
+                score += 10;
+                gemCount += 1;
+                feedback.textContent = '🎉 정답입니다! 잘했어요!';
+                feedback.className = 'feedback correct-feedback';
+                showGemEarned();
+            } else {
+                feedback.textContent = `❌ 틀렸습니다. 정답은 "${currentQuestion.korean}"입니다.`;
+                feedback.className = 'feedback wrong-feedback';
+            }
+            
+            // 점수 업데이트
+            document.getElementById('score').textContent = score;
+            document.getElementById('gemCount').textContent = gemCount;
+            
+            // 다음 문제 버튼 표시
+            const nextBtn = document.getElementById('nextBtn');
+            nextBtn.style.display = 'block';
+            nextBtn.disabled = false;
+            
+            // 다음 문제 버튼 이벤트
+            nextBtn.replaceWith(nextBtn.cloneNode(true));
+            const newNextBtn = document.getElementById('nextBtn');
+            newNextBtn.addEventListener('click', function(event) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                console.log('다음 문제 버튼 클릭됨!');
+                nextQuestion();
+            });
+            
+            questionsAnswered++;
+        }
+
+
+
+        // 다음 문제
+        function nextQuestion() {
+            if (questionsAnswered >= totalQuestions) {
+                // 레벨 완료
+                completeLevel();
+            } else {
+                displayQuestion();
+            }
+        }
+
+        // 레벨 완료
+        function completeLevel() {
+            const feedback = document.getElementById('feedback');
+            feedback.innerHTML = `
+                <div style="font-size: 1.2em; margin: 20px 0;">
+                    🎊 Level ${currentLevel} 완료! 🎊<br>
+                    최종 점수: ${score}점<br>
+                    ${score >= 80 ? '🌟 훌륭해요! 다음 레벨로!' : '💪 더 연습해보세요!'}
+                </div>
+            `;
+            feedback.className = 'feedback correct-feedback';
+            
+                         // 레벨 업 조건 확인
+             if (score >= 80 && currentLevel < 3) {
+                 setTimeout(() => {
+                     currentLevel++;
+                     questionsAnswered = 0;
+                     score = 0;
+                     // 보석은 레벨이 바뀌어도 유지
+                     document.getElementById('score').textContent = score;
+                     document.querySelector('.level-indicator').textContent = `Level ${currentLevel}: ${currentLevel === 2 ? '중급' : '고급'}`;
+                     displayQuestion();
+                 }, 3000);
+             } else if (currentLevel >= 3) {
+                 // 게임 완료
+                 setTimeout(() => {
+                     feedback.innerHTML = `
+                         <div style="font-size: 1.5em; margin: 20px 0;">
+                             🏆 축하합니다! 🏆<br>
+                             모든 레벨을 완료했습니다!<br>
+                             총 보석: ${gemCount}개 💎<br>
+                             당신은 영어 마스터입니다! 🌟
+                         </div>
+                     `;
+                 }, 2000);
+             } else {
+                 // 같은 레벨 다시 시도
+                 setTimeout(() => {
+                     questionsAnswered = 0;
+                     score = 0;
+                     // 보석은 유지
+                     document.getElementById('score').textContent = score;
+                     displayQuestion();
+                 }, 3000);
+             }
+        }
+
+        // 진행률 업데이트
+        function updateProgress() {
+            const progress = (questionsAnswered / totalQuestions) * 100;
+            document.getElementById('progress').style.width = progress + '%';
+        }
+
+        // 게임 시작
+        function startGame() {
+            console.log('게임 시작! 현재 레벨:', currentLevel);
+            console.log('현재 레벨 문제 수:', getCurrentLevelQuestions().length);
+            displayQuestion();
+        }
+
+                 // 보석 획득 애니메이션
+         function showGemEarned() {
+             const gemEarnedDiv = document.createElement('div');
+             gemEarnedDiv.className = 'gem-earned';
+             gemEarnedDiv.innerHTML = '💎 +1 보석 획득!';
+             
+             document.body.appendChild(gemEarnedDiv);
+             
+             // 1.5초 후 애니메이션 요소 제거
+             setTimeout(() => {
+                 if (gemEarnedDiv.parentNode) {
+                     gemEarnedDiv.parentNode.removeChild(gemEarnedDiv);
+                 }
+             }, 1500);
+         }
+
+        // 발음 듣기 기능 (완전히 새로 작성)
+        function playPronunciation() {
+            console.log('🔊 발음 기능 시작!');
+            
+            if (!currentQuestion) {
+                console.log('❌ 현재 문제가 없습니다.');
+                return;
+            }
+            
+            console.log('📢 발음할 단어:', currentQuestion.english);
+            
+            // Web Speech API 확인
+            if (!('speechSynthesis' in window)) {
+                console.log('❌ Web Speech API를 지원하지 않습니다.');
+                alert('이 브라우저에서는 음성 기능을 지원하지 않습니다.');
+                return;
+            }
+            
+            // 기존 음성 정지
+            speechSynthesis.cancel();
+            
+            // 발음 버튼 상태 변경
+            const audioBtn = document.getElementById('audioBtn');
+            if (audioBtn) {
+                audioBtn.textContent = '🔊 듣는 중...';
+                audioBtn.disabled = true;
+                audioBtn.style.opacity = '0.7';
+            }
+            
+            // 음성 생성
+            const utterance = new SpeechSynthesisUtterance(currentQuestion.english);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.6; // 더 느리게
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+            
+            // 이벤트 핸들러
+            utterance.onstart = function() {
+                console.log('✅ 음성 재생 시작됨');
+            };
+            
+            utterance.onend = function() {
+                console.log('✅ 음성 재생 완료');
+                if (audioBtn) {
+                    audioBtn.textContent = '🔊 발음 듣기';
+                    audioBtn.disabled = false;
+                    audioBtn.style.opacity = '1';
+                }
+            };
+            
+            utterance.onerror = function(event) {
+                console.log('❌ 음성 재생 오류:', event.error);
+                if (audioBtn) {
+                    audioBtn.textContent = '🔊 발음 듣기';
+                    audioBtn.disabled = false;
+                    audioBtn.style.opacity = '1';
+                }
+                alert('음성 재생에 실패했습니다. 다시 시도해주세요.');
+            };
+            
+            // 음성 재생
+            try {
+                speechSynthesis.speak(utterance);
+                console.log('🎵 음성 재생 명령 실행됨');
+            } catch (error) {
+                console.log('❌ 음성 재생 중 오류:', error);
+                if (audioBtn) {
+                    audioBtn.textContent = '🔊 발음 듣기';
+                    audioBtn.disabled = false;
+                    audioBtn.style.opacity = '1';
+                }
+            }
+        }
+
+         // 페이지 로드 시 게임 시작
+         window.onload = startGame;
+    </script>
+</body>
+</html>

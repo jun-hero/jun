@@ -1,0 +1,1060 @@
+<!DOCTYPE html> 6iuopt6uptyl;ultp
+<html>
+<head>
+    <title>도롱뇽의 점프 모험 - 장애물 피하기</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        canvas {
+            border: 3px solid #8B4513;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="game" width="800" height="400"></canvas>
+    
+    <!-- 배경음악 컨트롤 -->
+    <div id="music-controls" style="position: fixed; top: 20px; right: 20px; z-index: 1000;">
+        <button id="music-toggle" style="background: linear-gradient(45deg, #4CAF50, #45a049); color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">
+            🎵 음악 켜기
+        </button>
+        <div id="volume-control" style="margin-top: 10px; display: none;">
+            <input type="range" id="volume-slider" min="0" max="100" value="50" style="width: 100px;">
+            <span id="volume-text" style="color: white; font-size: 12px;">볼륨: 50%</span>
+        </div>
+    </div>
+
+    <script>
+        // 게임 기본 설정
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        
+        // 게임 상태
+        let 게임상태 = '난이도선택';
+        let 게임오버 = false;
+        let 점수 = 0;
+        let 최고점수 = 0;
+        let 선택된난이도 = null;
+        
+        // 배경음악 시스템
+        let 배경음악 = null;
+        let 음악재생중 = false;
+        let 현재볼륨 = 0.5;
+        
+        // 도롱뇽 캐릭터
+        const 도롱뇽 = {
+            x: 100,
+            y: 300,
+            width: 40,
+            height: 40,
+            velocityY: 0,
+            velocityX: 0,
+            speed: 3.5, // 좌우 이동 속도 (5 → 3.5로 감소)
+            isJumping: false,
+            groundY: 300,
+            color: '#32CD32',
+            rotation: 0, // 회전 각도 (라디안)
+            rotationSpeed: 0.25 // 회전 속도 (0.3 → 0.25로 감소)
+        };
+        
+        // 장애물 배열
+        const 장애물들 = [];
+        const 하늘돌들 = [];
+        
+        // 키보드 입력
+        const keys = {};
+        
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            
+            // 디버깅용 로그
+            console.log("키 눌림:", e.key);
+            
+            // 난이도 선택
+            if (게임상태 === '난이도선택') {
+                if (e.key === '1') {
+                    선택된난이도 = '쉬움';
+                    게임상태 = '게임진행';
+                    startGame();
+                    console.log('쉬움 난이도 선택!');
+                } else if (e.key === '2') {
+                    선택된난이도 = '중간';
+                    게임상태 = '게임진행';
+                    startGame();
+                    console.log('중간 난이도 선택!');
+                } else if (e.key === '3') {
+                    선택된난이도 = '어려움';
+                    게임상태 = '게임진행';
+                    startGame();
+                    console.log('어려움 난이도 선택!');
+                }
+            } else if (게임상태 === '게임진행') {
+                // 점프 (스페이스바 또는 Z키)
+                if ((e.key === ' ' || e.key === 'z' || e.key === 'Z') && !도롱뇽.isJumping) {
+                    도롱뇽.velocityY = -12; // 점프 속도 (15 → 12로 감소)
+                    도롱뇽.isJumping = true;
+                    도롱뇽.rotation = 0; // 회전 초기화
+                    console.log("도롱뇽 점프!");
+                }
+                
+                // 게임 재시작
+                if (게임오버 && (e.key === 'r' || e.key === 'R')) {
+                    resetGame();
+                }
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        // 다양한 장애물 타입
+        const 장애물타입들 = [
+            {
+                name: '바위',
+                width: 30,
+                height: 30,
+                y: 320,
+                color: '#8B4513',
+                speed: 3,
+                pattern: 'rock'
+            },
+            {
+                name: '나무',
+                width: 25,
+                height: 40,
+                y: 300,
+                color: '#228B22',
+                speed: 2.5,
+                pattern: 'tree'
+            },
+            {
+                name: '화염',
+                width: 35,
+                height: 25,
+                y: 325,
+                color: '#FF4500',
+                speed: 4,
+                pattern: 'fire'
+            },
+            {
+                name: '얼음',
+                width: 20,
+                height: 35,
+                y: 305,
+                color: '#87CEEB',
+                speed: 3.5,
+                pattern: 'ice'
+            },
+            {
+                name: '전기',
+                width: 30,
+                height: 30,
+                y: 320,
+                color: '#FFD700',
+                speed: 3.2,
+                pattern: 'electric'
+            }
+        ];
+
+        // 하늘돌 생성
+        function create하늘돌() {
+            return {
+                x: Math.random() * (canvas.width - 30),
+                y: -50,
+                width: 25,
+                height: 25,
+                speed: 4 + Math.random() * 2, // 4-6 속도
+                color: '#696969',
+                type: '하늘돌',
+                pattern: 'skyrock',
+                animation: 0
+            };
+        }
+        
+        // 장애물 생성 (나무와 화염 확률 높임)
+        function create장애물() {
+            // 나무와 화염이 더 자주 나오도록 가중치 적용
+            const 가중치배열 = [];
+            
+            // 각 장애물 타입별로 가중치 설정
+            장애물타입들.forEach((타입, 인덱스) => {
+                let 가중치 = 1; // 기본 가중치
+                
+                // 나무와 화염은 더 자주 나오도록 가중치 증가
+                if (타입.name === '나무') {
+                    가중치 = 3; // 3배 더 자주
+                } else if (타입.name === '화염') {
+                    가중치 = 2; // 2배 더 자주
+                }
+                
+                // 가중치만큼 배열에 추가
+                for (let i = 0; i < 가중치; i++) {
+                    가중치배열.push(인덱스);
+                }
+            });
+            
+            // 가중치가 적용된 배열에서 랜덤 선택
+            const 선택된인덱스 = 가중치배열[Math.floor(Math.random() * 가중치배열.length)];
+            const randomType = 장애물타입들[선택된인덱스];
+            
+            console.log("장애물 생성 확률:", randomType.name);
+            
+            return {
+                x: canvas.width,
+                y: randomType.y,
+                width: randomType.width,
+                height: randomType.height,
+                speed: randomType.speed,
+                color: randomType.color,
+                type: randomType.name,
+                pattern: randomType.pattern,
+                animation: 0
+            };
+        }
+        
+                         // 게임 시작
+        function startGame() {
+            // 난이도별 설정
+            switch(선택된난이도) {
+                case '쉬움':
+                    장애물생성간격 = 3000; // 3초마다
+                    장애물속도배율 = 0.8; // 80% 속도
+                    하늘돌확률 = 0.3; // 30% 확률 (10% → 30%)
+                    console.log("쉬움 난이도로 게임 시작!");
+                    break;
+                case '중간':
+                    장애물생성간격 = 2000; // 2초마다
+                    장애물속도배율 = 1.0; // 100% 속도
+                    하늘돌확률 = 0.5; // 50% 확률 (20% → 50%)
+                    console.log("중간 난이도로 게임 시작!");
+                    break;
+                case '어려움':
+                    장애물생성간격 = 1500; // 1.5초마다
+                    장애물속도배율 = 1.3; // 130% 속도
+                    하늘돌확률 = 0.7; // 70% 확률 (40% → 70%)
+                    console.log("어려움 난이도로 게임 시작!");
+                    break;
+            }
+            
+            // 기존 타이머 제거
+            if (window.장애물타이머) {
+                clearInterval(window.장애물타이머);
+            }
+            if (window.하늘돌타이머) {
+                clearInterval(window.하늘돌타이머);
+            }
+            
+            // 새로운 장애물 타이머 시작
+            window.장애물타이머 = setInterval(() => {
+                if (!게임오버 && 게임상태 === '게임진행') {
+                    장애물들.push(create장애물());
+                    console.log("새로운 장애물 생성:", 장애물들[장애물들.length - 1].type);
+                }
+            }, 장애물생성간격);
+            
+            // 하늘돌 타이머 시작
+            window.하늘돌타이머 = setInterval(() => {
+                if (!게임오버 && 게임상태 === '게임진행') {
+                    // 난이도별 확률로 하늘돌 생성
+                    if (Math.random() < 하늘돌확률) {
+                        하늘돌들.push(create하늘돌());
+                        console.log("하늘돌 생성!");
+                    }
+                }
+            }, 1000); // 1초마다 체크
+        }
+        
+        // 게임 재시작
+        function resetGame() {
+            도롱뇽.x = 100;
+            도롱뇽.y = 300;
+            도롱뇽.velocityY = 0;
+            도롱뇽.velocityX = 0;
+            도롱뇽.isJumping = false;
+            도롱뇽.rotation = 0; // 회전 초기화
+            
+            장애물들.length = 0;
+            하늘돌들.length = 0;
+            점수 = 0;
+            게임오버 = false;
+            게임상태 = '난이도선택';
+            선택된난이도 = null;
+            
+            // 타이머 제거
+            if (window.장애물타이머) {
+                clearInterval(window.장애물타이머);
+            }
+            if (window.하늘돌타이머) {
+                clearInterval(window.하늘돌타이머);
+            }
+            
+            console.log("게임 재시작! 난이도 선택으로 돌아갑니다.");
+        }
+        
+        // 도롱뇽 업데이트
+        function update도롱뇽() {
+            // 좌우 이동 (더 정확한 키 체크)
+            if (keys['arrowleft'] || keys['a'] || keys['A'] || keys['left']) {
+                도롱뇽.x -= 도롱뇽.speed;
+                console.log("왼쪽 이동:", 도롱뇽.x);
+            }
+            if (keys['arrowright'] || keys['d'] || keys['D'] || keys['right']) {
+                도롱뇽.x += 도롱뇽.speed;
+                console.log("오른쪽 이동:", 도롱뇽.x);
+            }
+            
+            // 화면 경계 체크
+            if (도롱뇽.x < 0) 도롱뇽.x = 0;
+            if (도롱뇽.x > canvas.width - 도롱뇽.width) {
+                도롱뇽.x = canvas.width - 도롱뇽.width;
+            }
+            
+            // 중력
+            도롱뇽.velocityY += 0.8;
+            도롱뇽.y += 도롱뇽.velocityY;
+            
+            // 점프 중 회전 효과 (360도 회전)
+            if (도롱뇽.isJumping) {
+                도롱뇽.rotation += 도롱뇽.rotationSpeed;
+                // 360도(2π) 회전 완료 후에도 계속 회전하도록 (한 바퀴 이상 회전 가능)
+                if (도롱뇽.rotation >= Math.PI * 2) {
+                    // 한 바퀴 회전 완료, 계속 회전하되 2π로 나눈 나머지로 유지
+                    도롱뇽.rotation = 도롱뇽.rotation % (Math.PI * 2);
+                }
+            }
+            
+            // 바닥 체크
+            if (도롱뇽.y > 도롱뇽.groundY) {
+                도롱뇽.y = 도롱뇽.groundY;
+                도롱뇽.velocityY = 0;
+                도롱뇽.isJumping = false;
+                도롱뇽.rotation = 0; // 착지 시 회전 초기화
+            }
+        }
+        
+        // 하늘돌 업데이트
+        function update하늘돌들() {
+            하늘돌들.forEach((돌, index) => {
+                // 하늘돌은 아래로 떨어짐
+                돌.y += 돌.speed;
+                
+                // 화면 밖으로 나가면 제거
+                if (돌.y > canvas.height) {
+                    하늘돌들.splice(index, 1);
+                }
+                
+                // 충돌 체크
+                if (도롱뇽.x < 돌.x + 돌.width &&
+                    도롱뇽.x + 도롱뇽.width > 돌.x &&
+                    도롱뇽.y < 돌.y + 돌.height &&
+                    도롱뇽.y + 도롱뇽.height > 돌.y) {
+                    
+                    게임오버 = true;
+                    console.log("하늘돌에 맞아서 게임 오버! 점수: " + 점수);
+                }
+            });
+        }
+        
+        // 장애물 업데이트
+        function update장애물들() {
+            장애물들.forEach((장애물, index) => {
+                // 난이도별 속도 적용
+                const 속도배율 = window.장애물속도배율 || 1.0;
+                장애물.x -= 장애물.speed * 속도배율;
+                
+                // 화면 밖으로 나가면 제거하고 점수 추가
+                if (장애물.x < -30) {
+                    장애물들.splice(index, 1);
+                    점수 += 10;
+                    if (점수 > 최고점수) {
+                        최고점수 = 점수;
+                    }
+                }
+                
+                // 충돌 체크
+                if (도롱뇽.x < 장애물.x + 장애물.width &&
+                    도롱뇽.x + 도롱뇽.width > 장애물.x &&
+                    도롱뇽.y < 장애물.y + 장애물.height &&
+                    도롱뇽.y + 도롱뇽.height > 장애물.y) {
+                    
+                    게임오버 = true;
+                    console.log("게임 오버! 점수: " + 점수);
+                }
+            });
+        }
+        
+        // 도롱뇽 그리기 (고급 그래픽)
+        function draw도롱뇽() {
+            // 그림자 (회전하지 않음)
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(도롱뇽.x + 5, 도롱뇽.y + 도롱뇽.height + 5, 도롱뇽.width - 10, 10);
+            
+            // 회전 적용을 위한 변환 저장
+            ctx.save();
+            
+            // 도롱뇽의 중심점으로 이동 후 회전
+            const centerX = 도롱뇽.x + 도롱뇽.width / 2;
+            const centerY = 도롱뇽.y + 도롱뇽.height / 2;
+            
+            ctx.translate(centerX, centerY);
+            ctx.rotate(도롱뇽.rotation);
+            ctx.translate(-centerX, -centerY);
+            
+            // 몸체 (그라데이션)
+            const gradient = ctx.createLinearGradient(도롱뇽.x, 도롱뇽.y, 도롱뇽.x, 도롱뇽.y + 도롱뇽.height);
+            gradient.addColorStop(0, '#90EE90');
+            gradient.addColorStop(1, 도롱뇽.color);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(도롱뇽.x, 도롱뇽.y, 도롱뇽.width, 도롱뇽.height);
+            
+            // 몸체 테두리
+            ctx.strokeStyle = '#228B22';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(도롱뇽.x, 도롱뇽.y, 도롱뇽.width, 도롱뇽.height);
+            
+            // 얼굴
+            ctx.fillStyle = '#98FB98';
+            ctx.beginPath();
+            ctx.arc(도롱뇽.x + 20, 도롱뇽.y + 15, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 얼굴 테두리
+            ctx.strokeStyle = '#32CD32';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            
+            // 눈
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(도롱뇽.x + 17, 도롱뇽.y + 12, 4, 0, Math.PI * 2);
+            ctx.arc(도롱뇽.x + 23, 도롱뇽.y + 12, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(도롱뇽.x + 17, 도롱뇽.y + 12, 2, 0, Math.PI * 2);
+            ctx.arc(도롱뇽.x + 23, 도롱뇽.y + 12, 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 눈의 빛나는 점
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(도롱뇽.x + 16, 도롱뇽.y + 11, 1, 0, Math.PI * 2);
+            ctx.arc(도롱뇽.x + 22, 도롱뇽.y + 11, 1, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 입
+            ctx.fillStyle = '#FF69B4';
+            ctx.beginPath();
+            ctx.arc(도롱뇽.x + 20, 도롱뇽.y + 18, 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 변환 복원
+            ctx.restore();
+            
+            // 점프 효과 (파티클)
+            if (도롱뇽.isJumping) {
+                for (let i = 0; i < 3; i++) {
+                    const time = Date.now() / 1000;
+                    const x = 도롱뇽.x + 20 + Math.sin(time + i) * 5;
+                    const y = 도롱뇽.y + 도롱뇽.height + Math.cos(time + i) * 3;
+                    ctx.fillStyle = `rgba(144, 238, 144, ${0.6 - i * 0.2})`;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+        
+        // 하늘돌 그리기
+        function draw하늘돌들() {
+            하늘돌들.forEach(돌 => {
+                // 하늘돌 그림자
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.fillRect(돌.x + 3, 돌.y + 돌.height + 3, 돌.width - 6, 8);
+                
+                // 하늘돌 몸체 (그라데이션)
+                const gradient = ctx.createLinearGradient(돌.x, 돌.y, 돌.x, 돌.y + 돌.height);
+                gradient.addColorStop(0, '#A9A9A9');
+                gradient.addColorStop(1, 돌.color);
+                
+                ctx.fillStyle = gradient;
+                ctx.fillRect(돌.x, 돌.y, 돌.width, 돌.height);
+                
+                // 하늘돌 테두리
+                ctx.strokeStyle = '#696969';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(돌.x, 돌.y, 돌.width, 돌.height);
+                
+                // 하늘돌 표면 패턴
+                ctx.fillStyle = '#808080';
+                for (let i = 0; i < 3; i++) {
+                    for (let j = 0; j < 3; j++) {
+                        if (Math.random() > 0.5) {
+                            ctx.fillRect(돌.x + 5 + i * 5, 돌.y + 5 + j * 5, 3, 3);
+                        }
+                    }
+                }
+                
+                // 떨어지는 효과 (파티클)
+                for (let i = 0; i < 3; i++) {
+                    const time = Date.now() / 1000;
+                    const x = 돌.x + Math.random() * 돌.width;
+                    const y = 돌.y + 돌.height + Math.sin(time + i) * 2;
+                    ctx.fillStyle = `rgba(105, 105, 105, ${0.5 - i * 0.1})`;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+        }
+        
+        // 장애물 그리기 (고급 그래픽)
+        function draw장애물들() {
+            장애물들.forEach(장애물 => {
+                // 애니메이션 업데이트
+                장애물.animation += 0.1;
+                
+                // 그림자
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.fillRect(장애물.x + 3, 장애물.y + 장애물.height + 3, 장애물.width - 6, 8);
+                
+                // 장애물별 특별한 그리기
+                switch(장애물.pattern) {
+                    case 'rock':
+                        draw바위(장애물);
+                        break;
+                    case 'tree':
+                        draw나무(장애물);
+                        break;
+                    case 'fire':
+                        draw화염(장애물);
+                        break;
+                    case 'ice':
+                        draw얼음(장애물);
+                        break;
+                    case 'electric':
+                        draw전기(장애물);
+                        break;
+                    default:
+                        draw기본장애물(장애물);
+                }
+            });
+        }
+        
+        // 바위 그리기
+        function draw바위(장애물) {
+            // 바위 몸체 (그라데이션)
+            const gradient = ctx.createLinearGradient(장애물.x, 장애물.y, 장애물.x, 장애물.y + 장애물.height);
+            gradient.addColorStop(0, '#A0522D');
+            gradient.addColorStop(1, 장애물.color);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 바위 테두리
+            ctx.strokeStyle = '#654321';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 바위 표면 패턴
+            ctx.fillStyle = '#8B7355';
+            for (let i = 0; i < 4; i++) {
+                for (let j = 0; j < 4; j++) {
+                    if (Math.random() > 0.5) {
+                        ctx.fillRect(장애물.x + 3 + i * 6, 장애물.y + 3 + j * 6, 4, 4);
+                    }
+                }
+            }
+        }
+        
+        // 나무 그리기
+        function draw나무(장애물) {
+            // 나무 줄기 (더 진한 갈색)
+            ctx.fillStyle = '#654321';
+            ctx.fillRect(장애물.x + 8, 장애물.y + 20, 9, 20);
+            
+            // 나무 잎 (원형) - 더 밝은 녹색
+            ctx.fillStyle = '#32CD32';
+            ctx.beginPath();
+            ctx.arc(장애물.x + 12.5, 장애물.y + 15, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 나무 잎 테두리 (더 진한 녹색)
+            ctx.strokeStyle = '#228B22';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // 나무 줄기 테두리
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(장애물.x + 8, 장애물.y + 20, 9, 20);
+            
+            // 나무 잎 안쪽 패턴
+            ctx.fillStyle = '#228B22';
+            ctx.beginPath();
+            ctx.arc(장애물.x + 12.5, 장애물.y + 15, 8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // 화염 그리기
+        function draw화염(장애물) {
+            // 화염 몸체 (더 밝은 그라데이션)
+            const gradient = ctx.createLinearGradient(장애물.x, 장애물.y, 장애물.x, 장애물.y + 장애물.height);
+            gradient.addColorStop(0, '#FFFF00'); // 밝은 노랑
+            gradient.addColorStop(0.3, '#FFD700'); // 노랑
+            gradient.addColorStop(0.6, '#FF4500'); // 주황
+            gradient.addColorStop(1, '#FF0000'); // 빨강
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 화염 중앙 (더 밝은 부분)
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(장애물.x + 5, 장애물.y + 5, 장애물.width - 10, 장애물.height - 10);
+            
+            // 화염 파티클 효과 (더 밝게)
+            for (let i = 0; i < 8; i++) {
+                const time = Date.now() / 1000;
+                const x = 장애물.x + Math.random() * 장애물.width;
+                const y = 장애물.y + Math.sin(time + i) * 3;
+                ctx.fillStyle = `rgba(255, 255, 0, ${0.9 - i * 0.1})`;
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // 화염 테두리 (더 진한 색)
+            ctx.strokeStyle = '#FF4500';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 화염 중앙 빛나는 효과
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(장애물.x + 10, 장애물.y + 10, 5, 5);
+        }
+        
+        // 얼음 그리기
+        function draw얼음(장애물) {
+            // 얼음 몸체 (투명한 효과)
+            ctx.fillStyle = 'rgba(135, 206, 235, 0.8)';
+            ctx.fillRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 얼음 테두리
+            ctx.strokeStyle = '#87CEEB';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 얼음 반짝임 효과
+            for (let i = 0; i < 3; i++) {
+                const time = Date.now() / 1000;
+                const x = 장애물.x + 5 + Math.sin(time + i) * 5;
+                const y = 장애물.y + 5 + Math.cos(time + i) * 5;
+                ctx.fillStyle = `rgba(255, 255, 255, ${0.6 - i * 0.2})`;
+                ctx.beginPath();
+                ctx.arc(x, y, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // 전기 그리기
+        function draw전기(장애물) {
+            // 전기 몸체 (밝은 노랑)
+            ctx.fillStyle = 장애물.color;
+            ctx.fillRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 전기 테두리
+            ctx.strokeStyle = '#FFA500';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 전기 효과 (번개 모양)
+            const time = Date.now() / 1000;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(장애물.x + 5, 장애물.y + 5);
+            ctx.lineTo(장애물.x + 15, 장애물.y + 15);
+            ctx.lineTo(장애물.x + 10, 장애물.y + 20);
+            ctx.lineTo(장애물.x + 20, 장애물.y + 25);
+            ctx.stroke();
+            
+            // 전기 파티클
+            for (let i = 0; i < 4; i++) {
+                const x = 장애물.x + Math.random() * 장애물.width;
+                const y = 장애물.y + Math.random() * 장애물.height;
+                ctx.fillStyle = `rgba(255, 255, 255, ${0.8 - i * 0.2})`;
+                ctx.beginPath();
+                ctx.arc(x, y, 1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // 기본 장애물 그리기
+        function draw기본장애물(장애물) {
+            // 기본 몸체 (그라데이션)
+            const gradient = ctx.createLinearGradient(장애물.x, 장애물.y, 장애물.x, 장애물.y + 장애물.height);
+            gradient.addColorStop(0, '#FF6347');
+            gradient.addColorStop(1, 장애물.color);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+            
+            // 기본 테두리
+            ctx.strokeStyle = '#8B0000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(장애물.x, 장애물.y, 장애물.width, 장애물.height);
+        }
+        
+        // 배경 그리기
+        function draw배경() {
+            // 하늘 그라데이션
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGradient.addColorStop(0, '#87CEEB');
+            skyGradient.addColorStop(0.7, '#B0E0E6');
+            skyGradient.addColorStop(1, '#F0F8FF');
+            
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 구름들
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            for (let i = 0; i < 5; i++) {
+                const cloudX = (Date.now() * 0.02 + i * 200) % (canvas.width + 100) - 50;
+                const cloudY = 50 + i * 30;
+                
+                ctx.beginPath();
+                ctx.arc(cloudX, cloudY, 20, 0, Math.PI * 2);
+                ctx.arc(cloudX + 25, cloudY, 25, 0, Math.PI * 2);
+                ctx.arc(cloudX + 50, cloudY, 20, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // 땅
+            const groundGradient = ctx.createLinearGradient(0, canvas.height - 80, 0, canvas.height);
+            groundGradient.addColorStop(0, '#8FBC8F');
+            groundGradient.addColorStop(0.5, '#90EE90');
+            groundGradient.addColorStop(1, '#228B22');
+            
+            ctx.fillStyle = groundGradient;
+            ctx.fillRect(0, canvas.height - 80, canvas.width, 80);
+            
+            // 잔디 패턴
+            ctx.fillStyle = '#32CD32';
+            for (let i = 0; i < canvas.width; i += 30) {
+                ctx.fillRect(i, canvas.height - 80, 2, 80);
+            }
+            
+            // 꽃들
+            const flowerColors = ['#FF69B4', '#FFB6C1', '#DDA0DD', '#98FB98'];
+            for (let i = 0; i < 8; i++) {
+                const flowerX = 50 + i * 100;
+                const flowerY = canvas.height - 50 + Math.sin(Date.now() * 0.003 + i) * 5;
+                const flowerColor = flowerColors[i % flowerColors.length];
+                
+                // 꽃잎
+                ctx.fillStyle = flowerColor;
+                ctx.beginPath();
+                ctx.arc(flowerX, flowerY, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 꽃 중심
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(flowerX, flowerY, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // UI 그리기
+        function drawUI() {
+            // 점수 배경
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(10, 10, 200, 60);
+            
+            // 점수 테두리
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(10, 10, 200, 60);
+            
+            // 점수 텍스트 (그림자 효과)
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('점수: ' + 점수, 22, 32);
+            ctx.fillText('최고점수: ' + 최고점수, 22, 52);
+            
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('점수: ' + 점수, 20, 30);
+            ctx.fillText('최고점수: ' + 최고점수, 20, 50);
+            
+                         // 조작 안내
+             ctx.fillStyle = '#87CEEB';
+             ctx.font = 'bold 16px Arial';
+             ctx.fillText('←→키 또는 A/D키: 좌우 이동', 10, 80);
+             ctx.fillText('스페이스바/Z키: 점프', 10, 100);
+             ctx.fillText('R키: 재시작', 10, 120);
+             
+             // 난이도 표시
+             if (선택된난이도) {
+                 ctx.fillStyle = '#FFD700';
+                 ctx.font = 'bold 18px Arial';
+                 ctx.fillText('난이도: ' + 선택된난이도, 10, 140);
+             }
+             
+             // 장애물 정보
+             ctx.fillStyle = '#FFD700';
+             ctx.font = 'bold 14px Arial';
+             ctx.fillText('다양한 장애물 (확률):', 10, 150);
+             ctx.fillStyle = '#8B4513';
+             ctx.fillText('🪨 바위 (보통)', 10, 170);
+             ctx.fillStyle = '#228B22';
+             ctx.fillText('🌳 나무 (매우 자주) ⭐', 10, 190);
+             ctx.fillStyle = '#FF4500';
+             ctx.fillText('🔥 화염 (자주) ⭐', 10, 210);
+             ctx.fillStyle = '#87CEEB';
+             ctx.fillText('❄️ 얼음 (보통)', 10, 230);
+             ctx.fillStyle = '#FFD700';
+             ctx.fillText('⚡ 전기 (보통)', 10, 250);
+             
+             // 하늘돌 정보
+             ctx.fillStyle = '#696969';
+             ctx.font = 'bold 14px Arial';
+             ctx.fillText('🌩️ 하늘돌 (난이도별 확률):', 10, 280);
+             if (선택된난이도 === '쉬움') {
+                 ctx.fillText('   쉬움: 30% 확률 ⚡', 10, 300);
+             } else if (선택된난이도 === '중간') {
+                 ctx.fillText('   중간: 50% 확률 ⚡⚡', 10, 300);
+             } else if (선택된난이도 === '어려움') {
+                 ctx.fillText('   어려움: 70% 확률 ⚡⚡⚡', 10, 300);
+             }
+        }
+        
+        // 게임오버 화면
+        function draw게임오버() {
+            // 반투명 오버레이
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 게임오버 텍스트
+            ctx.fillStyle = '#FF0000';
+            ctx.font = 'bold 48px Arial';
+            ctx.fillText('GAME OVER', 250, 180);
+            
+            // 점수 표시
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText('최종 점수: ' + 점수, 300, 220);
+            ctx.fillText('최고 점수: ' + 최고점수, 300, 250);
+            
+            // 재시작 안내
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('R키를 눌러 재시작하세요!', 280, 300);
+        }
+        
+        // 배경음악 초기화 및 컨트롤
+        function init배경음악() {
+            const musicToggle = document.getElementById('music-toggle');
+            const volumeSlider = document.getElementById('volume-slider');
+            const volumeText = document.getElementById('volume-text');
+            const volumeControl = document.getElementById('volume-control');
+            
+            musicToggle.addEventListener('click', () => {
+                if (!음악재생중) {
+                    play배경음악();
+                    musicToggle.textContent = '🔇 음악 끄기';
+                    volumeControl.style.display = 'block';
+                } else {
+                    stop배경음악();
+                    musicToggle.textContent = '🎵 음악 켜기';
+                    volumeControl.style.display = 'none';
+                }
+            });
+            
+            volumeSlider.addEventListener('input', (e) => {
+                현재볼륨 = e.target.value / 100;
+                volumeText.textContent = `볼륨: ${e.target.value}%`;
+                if (배경음악) {
+                    배경음악.volume = 현재볼륨;
+                }
+            });
+        }
+        
+        function play배경음악() {
+            if (!배경음악) {
+                배경음악 = new Audio();
+                배경음악.loop = true;
+                배경음악.volume = 현재볼륨;
+                배경음악.src = create게임음악();
+            }
+            
+            배경음악.play().then(() => {
+                음악재생중 = true;
+                console.log('배경음악 재생 시작!');
+            }).catch(err => {
+                console.log('음악 재생 실패:', err);
+            });
+        }
+        
+        function stop배경음악() {
+            if (배경음악) {
+                배경음악.pause();
+                배경음악.currentTime = 0;
+                음악재생중 = false;
+                console.log('배경음악 정지!');
+            }
+        }
+        
+        // Web Audio API를 사용한 게임 음악 생성
+        function create게임음악() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(440, audioContext.currentTime);
+            oscillator.frequency.setValueAtTime(554, audioContext.currentTime + 0.5);
+            oscillator.frequency.setValueAtTime(659, audioContext.currentTime + 1);
+            oscillator.frequency.setValueAtTime(880, audioContext.currentTime + 1.5);
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 2);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 2);
+            
+            return 'data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLZiTYIG2m98OScTgwOUarm7blmGgU7k9n1unEiBC13yO/eizEIHWq+8+OWT';
+        }
+        
+        // 난이도 선택 화면 그리기
+        function draw난이도선택화면() {
+            // 배경 그리기
+            draw배경();
+            
+            // 반투명 오버레이
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 제목
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 48px Arial';
+            ctx.fillText('난이도를 선택하세요!', 200, 100);
+            
+            // 난이도 옵션들
+            const 난이도들 = [
+                {name: '쉬움', key: '1', color: '#32CD32', description: '장애물이 천천히 나타나요'},
+                {name: '중간', key: '2', color: '#FFD700', description: '보통 속도로 진행됩니다'},
+                {name: '어려움', key: '3', color: '#FF4500', description: '빠른 속도로 도전하세요!'}
+            ];
+            
+            난이도들.forEach((난이도, index) => {
+                const y = 180 + index * 100;
+                
+                // 난이도 카드 배경
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.fillRect(150, y - 30, 500, 80);
+                
+                // 난이도 카드 테두리
+                ctx.strokeStyle = 난이도.color;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(150, y - 30, 500, 80);
+                
+                // 난이도 이름
+                ctx.fillStyle = 난이도.color;
+                ctx.font = 'bold 32px Arial';
+                ctx.fillText(난이도.name, 200, y);
+                
+                // 설명
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '18px Arial';
+                ctx.fillText(난이도.description, 200, y + 25);
+                
+                // 선택 키
+                ctx.fillStyle = '#FFD700';
+                ctx.font = 'bold 24px Arial';
+                ctx.fillText('키 ' + 난이도.key + '번', 600, y);
+            });
+            
+            // 안내 메시지
+            ctx.fillStyle = '#87CEEB';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('1: 쉬움, 2: 중간, 3: 어려움', 250, 500);
+        }
+        
+        // 메인 게임 루프
+        function gameLoop() {
+            if (게임상태 === '난이도선택') {
+                draw난이도선택화면();
+            } else if (!게임오버) {
+                // 게임 진행
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // 배경 그리기
+                draw배경();
+                
+                // 게임 로직 업데이트
+                update도롱뇽();
+                update장애물들();
+                update하늘돌들();
+                
+                // 게임 요소들 그리기
+                draw도롱뇽();
+                draw장애물들();
+                draw하늘돌들();
+                drawUI();
+                
+            } else {
+                // 게임오버 화면
+                draw배경();
+                draw도롱뇽();
+                draw장애물들();
+                draw하늘돌들();
+                drawUI();
+                draw게임오버();
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 초기 장애물 생성 타이머 (게임 시작 후에 실제 타이머가 설정됨)
+        // setInterval(() => {
+        //     if (!게임오버) {
+        //         장애물들.push(create장애물());
+        //         console.log("새로운 장애물 생성:", 장애물들[장애물들.length - 1].type);
+        //     }
+        // }, 2000); // 2초마다 장애물 생성
+        
+        // 게임 시작
+                 console.log("도롱뇽의 점프 모험 시작!");
+         console.log("난이도 선택:");
+         console.log("- 1키: 쉬움 (장애물 천천히, 하늘돌 30% 확률)");
+         console.log("- 2키: 중간 (보통 속도, 하늘돌 50% 확률)");
+         console.log("- 3키: 어려움 (빠른 속도, 하늘돌 70% 확률)");
+         console.log("조작법:");
+         console.log("- ←→키 또는 A/D키: 좌우 이동");
+         console.log("- 스페이스바 또는 Z키: 점프");
+         console.log("- R키: 게임 재시작");
+         console.log("- 🎵 버튼: 배경음악 켜기/끄기");
+        
+        // 배경음악 초기화
+        init배경음악();
+        gameLoop();
+    </script>
+</body>
+</html> 

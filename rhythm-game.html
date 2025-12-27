@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎵 리듬 마법사 - 박자게임 ✨</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(45deg, #1a1a2e, #16213e, #0f3460);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            color: white;
+        }
+        
+        #gameContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        
+        #gameCanvas {
+            border: 3px solid #ffd700;
+            border-radius: 15px;
+            background: linear-gradient(180deg, #0a0a0a 0%, #1a1a2e 100%);
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.5);
+        }
+        
+        #gameInfo {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 18px;
+        }
+        
+        #score {
+            color: #ffd700;
+            font-weight: bold;
+            font-size: 24px;
+        }
+        
+        #combo {
+            color: #ff6b6b;
+            font-weight: bold;
+            font-size: 20px;
+        }
+        
+        .instructions {
+            margin-top: 15px;
+            font-size: 16px;
+            color: #a0a0a0;
+        }
+        
+        .key {
+            background: #ffd700;
+            color: #000;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            margin: 0 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="gameInfo">
+            <div id="score">점수: 0</div>
+            <div id="combo">콤보: 0</div>
+            <div class="instructions">
+                <span class="key">A</span>, <span class="key">S</span>, <span class="key">D</span>, <span class="key">F</span> 키를 박자에 맞춰 눌러주세요!
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🎵 리듬 마법사의 마법 변수들
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 게임 상태 변수들
+        let 게임점수 = 0;
+        let 콤보수 = 0;
+        let 게임속도 = 2;
+        let 게임시간 = 0;
+        let 게임상태 = 'playing'; // 'playing', 'gameOver'
+        
+        // 음표 배열 (A, S, D, F 키에 해당)
+        const 음표들 = [];
+        const 키매핑 = {
+            'a': 0, 's': 1, 'd': 2, 'f': 3
+        };
+        
+        // 키 상태 추적
+        const 키상태 = {};
+        
+        // 박자 타이밍 (BPM 120 기준)
+        const 박자간격 = 500; // 밀리초
+        let 마지막박자시간 = 0;
+        
+        // 음표 생성 함수
+        function 음표생성() {
+            const 현재시간 = Date.now();
+            if (현재시간 - 마지막박자시간 >= 박자간격) {
+                const 랜덤라인 = Math.floor(Math.random() * 4);
+                음표들.push({
+                    라인: 랜덤라인,
+                    y: -50,
+                    활성: true,
+                    생성시간: 현재시간
+                });
+                마지막박자시간 = 현재시간;
+            }
+        }
+        
+        // 음표 업데이트
+        function 음표업데이트() {
+            for (let i = 음표들.length - 1; i >= 0; i--) {
+                const 음표 = 음표들[i];
+                음표.y += 게임속도;
+                
+                // 화면 밖으로 나간 음표 제거
+                if (음표.y > canvas.height + 50) {
+                    음표들.splice(i, 1);
+                    // 놓친 음표로 콤보 리셋
+                    if (콤보수 > 0) {
+                        콤보수 = 0;
+                    }
+                }
+            }
+        }
+        
+        // 키 입력 처리
+        document.addEventListener('keydown', (e) => {
+            const 키 = e.key.toLowerCase();
+            if (키매핑.hasOwnProperty(키) && !키상태[키]) {
+                키상태[키] = true;
+                키타격처리(키매핑[키]);
+                키타격효과(키매핑[키]);
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            const 키 = e.key.toLowerCase();
+            if (키매핑.hasOwnProperty(키)) {
+                키상태[키] = false;
+            }
+        });
+        
+        // 키 타격 처리
+        function 키타격처리(라인번호) {
+            const 타격라인Y = canvas.height - 100;
+            let 최적음표 = null;
+            let 최소거리 = Infinity;
+            
+            // 가장 가까운 음표 찾기
+            음표들.forEach((음표, 인덱스) => {
+                if (음표.라인 === 라인번호 && 음표.활성) {
+                    const 거리 = Math.abs(음표.y - 타격라인Y);
+                    if (거리 < 최소거리 && 거리 < 80) {
+                        최소거리 = 거리;
+                        최적음표 = { 음표, 인덱스 };
+                    }
+                }
+            });
+            
+            if (최적음표) {
+                // 타격 성공!
+                const 타격정확도 = 최소거리 < 20 ? 'Perfect' : 최소거리 < 40 ? 'Good' : 'OK';
+                점수계산(타격정확도);
+                음표들.splice(최적음표.인덱스, 1);
+            } else {
+                // 타격 실패
+                콤보수 = 0;
+            }
+        }
+        
+        // 점수 계산
+        function 점수계산(정확도) {
+            const 점수배수 = { 'Perfect': 100, 'Good': 50, 'OK': 25 };
+            const 기본점수 = 점수배수[정확도] || 0;
+            const 콤보보너스 = Math.floor(콤보수 / 10) * 10;
+            
+            게임점수 += 기본점수 + 콤보보너스;
+            콤보수++;
+            
+            // 콤보 이펙트
+            if (콤보수 % 10 === 0 && 콤보수 > 0) {
+                콤보이펙트();
+            }
+        }
+        
+        // 키 타격 효과
+        function 키타격효과(라인번호) {
+            const 라인위치 = 150 + 라인번호 * 125;
+            
+            // 키 타격 시각 효과
+            ctx.save();
+            ctx.shadowColor = '#ffd700';
+            ctx.shadowBlur = 20;
+            ctx.fillStyle = '#ffd700';
+            ctx.fillRect(라인위치 - 50, canvas.height - 120, 100, 40);
+            ctx.restore();
+        }
+        
+        // 콤보 이펙트
+        function 콤보이펙트() {
+            // 화면 전체에 콤보 효과
+            ctx.save();
+            ctx.shadowColor = '#ff6b6b';
+            ctx.shadowBlur = 30;
+            ctx.fillStyle = '#ff6b6b';
+            ctx.font = 'bold 48px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMBO!', canvas.width / 2, canvas.height / 2);
+            ctx.restore();
+        }
+        
+        // 게임 그리기
+        function 게임그리기() {
+            // 배경 그리기
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 그리드 라인 그리기
+            for (let i = 0; i < 4; i++) {
+                const x = 150 + i * 125;
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+                
+                // 키 표시
+                const 키라벨 = ['A', 'S', 'D', 'F'][i];
+                ctx.fillStyle = '#666';
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(키라벨, x, canvas.height - 50);
+            }
+            
+            // 타격 라인 그리기
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(100, canvas.height - 100);
+            ctx.lineTo(canvas.width - 100, canvas.height - 100);
+            ctx.stroke();
+            
+            // 음표 그리기
+            음표들.forEach(음표 => {
+                if (음표.활성) {
+                    const x = 150 + 음표.라인 * 125;
+                    
+                    // 음표 그라데이션 효과
+                    const 그라데이션 = ctx.createRadialGradient(x, 음표.y + 25, 0, x, 음표.y + 25, 30);
+                    그라데이션.addColorStop(0, '#ff6b6b');
+                    그라데이션.addColorStop(1, '#ff8e8e');
+                    
+                    ctx.fillStyle = 그라데이션;
+                    ctx.beginPath();
+                    ctx.arc(x, 음표.y + 25, 25, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 음표 외곽선
+                    ctx.strokeStyle = '#ffd700';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    
+                    // 음표 번호 표시
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 16px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(['A', 'S', 'D', 'F'][음표.라인], x, 음표.y + 30);
+                }
+            });
+            
+            // UI 업데이트
+            document.getElementById('score').textContent = `점수: ${게임점수}`;
+            document.getElementById('combo').textContent = `콤보: ${콤보수}`;
+        }
+        
+        // 메인 게임 루프
+        function 게임루프() {
+            if (게임상태 === 'playing') {
+                음표생성();
+                음표업데이트();
+                게임그리기();
+                
+                // 게임 난이도 증가
+                게임시간++;
+                if (게임시간 % 1000 === 0) {
+                    게임속도 += 0.1;
+                }
+            }
+            
+            requestAnimationFrame(게임루프);
+        }
+        
+        // 게임 시작
+        console.log("🎵 리듬 마법사의 박자게임이 시작됩니다!");
+        게임루프();
+    </script>
+</body>
+</html>

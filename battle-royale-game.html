@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>배틀그라운드 생존 게임</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        canvas {
+            border: 3px solid #8B4513;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="game" width="1000" height="600"></canvas>
+    
+    <script>
+        // 게임 기본 설정
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        
+        // 게임 상태
+        let 게임상태 = '시작화면';
+        let 게임오버 = false;
+        let 생존자수 = 100;
+        let 플레이어점수 = 0;
+        
+        // 적 캐릭터들
+        const 적들 = [];
+        
+        // 플레이어 캐릭터
+        const 플레이어 = {
+            x: 500,
+            y: 300,
+            width: 30,
+            height: 30,
+            speed: 4,
+            health: 100,
+            maxHealth: 100,
+            color: '#4169E1',
+            direction: 'right',
+            isMoving: false,
+            isShooting: false,
+            lastShot: 0,
+            reloadTime: 500, // 0.5초
+            ammo: 30,
+            maxAmmo: 30
+        };
+        
+        // 키보드 입력
+        const keys = {};
+        
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            console.log("키 눌림:", e.key);
+            
+            // 게임 시작
+            if (게임상태 === '시작화면' && e.key === ' ') {
+                게임상태 = '게임진행';
+                startGame();
+                console.log('게임 시작!');
+            }
+            
+            // 재시작
+            if (게임오버 && e.key === 'r') {
+                resetGame();
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        // 적 생성 함수
+        function create적() {
+            const 적색상들 = ['#FF0000', '#DC143C', '#B22222', '#8B0000'];
+            const 랜덤색상 = 적색상들[Math.floor(Math.random() * 적색상들.length)];
+            
+            return {
+                x: Math.random() * (canvas.width - 30),
+                y: Math.random() * (canvas.height - 100 - 30),
+                width: 30,
+                height: 30,
+                speed: 2 + Math.random() * 2, // 2-4 속도
+                color: 랜덤색상,
+                health: 100,
+                maxHealth: 100,
+                direction: 'right',
+                lastMove: 0,
+                moveInterval: 1000 + Math.random() * 2000, // 1-3초마다 방향 변경
+                isMoving: false
+            };
+        }
+        
+        // 게임 시작
+        function startGame() {
+            console.log("배틀그라운드 게임 시작!");
+            console.log("조작법:");
+            console.log("- WASD: 이동");
+            console.log("- 마우스 클릭: 총 쏘기");
+            console.log("- R: 재시작");
+            
+            // 초기 적들 생성
+            for (let i = 0; i < 10; i++) {
+                적들.push(create적());
+            }
+            console.log("적 10명 생성 완료!");
+        }
+        
+        // 게임 재시작
+        function resetGame() {
+            플레이어.x = 500;
+            플레이어.y = 300;
+            플레이어.health = 100;
+            플레이어.ammo = 30;
+            생존자수 = 100;
+            플레이어점수 = 0;
+            게임오버 = false;
+            게임상태 = '시작화면';
+            console.log("게임 재시작!");
+        }
+        
+        // 플레이어 업데이트
+        function update플레이어() {
+            // 이동
+            if (keys['w'] || keys['arrowup']) {
+                플레이어.y -= 플레이어.speed;
+                플레이어.direction = 'up';
+                플레이어.isMoving = true;
+            }
+            if (keys['s'] || keys['arrowdown']) {
+                플레이어.y += 플레이어.speed;
+                플레이어.direction = 'down';
+                플레이어.isMoving = true;
+            }
+            if (keys['a'] || keys['arrowleft']) {
+                플레이어.x -= 플레이어.speed;
+                플레이어.direction = 'left';
+                플레이어.isMoving = true;
+            }
+            if (keys['d'] || keys['arrowright']) {
+                플레이어.x += 플레이어.speed;
+                플레이어.direction = 'right';
+                플레이어.isMoving = true;
+            }
+            
+            // 화면 경계 체크
+            if (플레이어.x < 0) 플레이어.x = 0;
+            if (플레이어.x > canvas.width - 플레이어.width) {
+                플레이어.x = canvas.width - 플레이어.width;
+            }
+            if (플레이어.y < 0) 플레이어.y = 0;
+            if (플레이어.y > canvas.height - 플레이어.height) {
+                플레이어.y = canvas.height - 플레이어.height;
+            }
+            
+            // 이동 상태 업데이트
+            if (!keys['w'] && !keys['s'] && !keys['a'] && !keys['d'] &&
+                !keys['arrowup'] && !keys['arrowdown'] && !keys['arrowleft'] && !keys['arrowright']) {
+                플레이어.isMoving = false;
+            }
+        }
+        
+        // 플레이어 그리기
+        function draw플레이어() {
+            // 그림자
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(플레이어.x + 5, 플레이어.y + 플레이어.height + 5, 플레이어.width - 10, 10);
+            
+            // 몸체 (그라데이션)
+            const gradient = ctx.createLinearGradient(플레이어.x, 플레이어.y, 플레이어.x, 플레이어.y + 플레이어.height);
+            gradient.addColorStop(0, '#6495ED');
+            gradient.addColorStop(1, 플레이어.color);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(플레이어.x, 플레이어.y, 플레이어.width, 플레이어.height);
+            
+            // 몸체 테두리
+            ctx.strokeStyle = '#191970';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(플레이어.x, 플레이어.y, 플레이어.width, 플레이어.height);
+            
+            // 얼굴
+            ctx.fillStyle = '#F0F8FF';
+            ctx.beginPath();
+            ctx.arc(플레이어.x + 15, 플레이어.y + 10, 8, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 얼굴 테두리
+            ctx.strokeStyle = '#4169E1';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            
+            // 눈
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(플레이어.x + 13, 플레이어.y + 8, 3, 0, Math.PI * 2);
+            ctx.arc(플레이어.x + 17, 플레이어.y + 8, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(플레이어.x + 13, 플레이어.y + 8, 1.5, 0, Math.PI * 2);
+            ctx.arc(플레이어.x + 17, 플레이어.y + 8, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 총 (방향에 따라)
+            ctx.fillStyle = '#8B4513';
+            if (플레이어.direction === 'right') {
+                ctx.fillRect(플레이어.x + 플레이어.width, 플레이어.y + 10, 15, 5);
+            } else if (플레이어.direction === 'left') {
+                ctx.fillRect(플레이어.x - 15, 플레이어.y + 10, 15, 5);
+            } else if (플레이어.direction === 'up') {
+                ctx.fillRect(플레이어.x + 10, 플레이어.y - 15, 5, 15);
+            } else if (플레이어.direction === 'down') {
+                ctx.fillRect(플레이어.x + 10, 플레이어.y + 플레이어.height, 5, 15);
+            }
+            
+            // 이동 효과 (파티클)
+            if (플레이어.isMoving) {
+                for (let i = 0; i < 3; i++) {
+                    const time = Date.now() / 1000;
+                    const x = 플레이어.x + Math.random() * 플레이어.width;
+                    const y = 플레이어.y + 플레이어.height + Math.sin(time + i) * 3;
+                    ctx.fillStyle = `rgba(100, 149, 237, ${0.6 - i * 0.2})`;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+        
+        // 배경 그리기
+        function draw배경() {
+            // 하늘 그라데이션
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGradient.addColorStop(0, '#87CEEB');
+            skyGradient.addColorStop(0.7, '#B0E0E6');
+            skyGradient.addColorStop(1, '#F0F8FF');
+            
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 구름들
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            for (let i = 0; i < 8; i++) {
+                const cloudX = (Date.now() * 0.01 + i * 150) % (canvas.width + 100) - 50;
+                const cloudY = 50 + i * 40;
+                
+                ctx.beginPath();
+                ctx.arc(cloudX, cloudY, 25, 0, Math.PI * 2);
+                ctx.arc(cloudX + 30, cloudY, 30, 0, Math.PI * 2);
+                ctx.arc(cloudX + 60, cloudY, 25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // 땅
+            const groundGradient = ctx.createLinearGradient(0, canvas.height - 100, 0, canvas.height);
+            groundGradient.addColorStop(0, '#8FBC8F');
+            groundGradient.addColorStop(0.5, '#90EE90');
+            groundGradient.addColorStop(1, '#228B22');
+            
+            ctx.fillStyle = groundGradient;
+            ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+            
+            // 잔디 패턴
+            ctx.fillStyle = '#32CD32';
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.fillRect(i, canvas.height - 100, 3, 100);
+            }
+            
+            // 건물들 (간단한 박스들)
+            const buildings = [
+                {x: 100, y: 400, width: 60, height: 80, color: '#8B4513'},
+                {x: 200, y: 420, width: 50, height: 60, color: '#A0522D'},
+                {x: 300, y: 410, width: 70, height: 70, color: '#CD853F'},
+                {x: 450, y: 400, width: 80, height: 90, color: '#D2691E'},
+                {x: 600, y: 420, width: 60, height: 60, color: '#8B4513'},
+                {x: 750, y: 410, width: 70, height: 80, color: '#A0522D'},
+                {x: 850, y: 400, width: 50, height: 70, color: '#CD853F'}
+            ];
+            
+            buildings.forEach(building => {
+                // 건물 그림자
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.fillRect(building.x + 5, building.y + building.height + 5, building.width - 10, 10);
+                
+                // 건물 몸체
+                ctx.fillStyle = building.color;
+                ctx.fillRect(building.x, building.y, building.width, building.height);
+                
+                // 건물 테두리
+                ctx.strokeStyle = '#654321';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(building.x, building.y, building.width, building.height);
+                
+                // 창문들
+                ctx.fillStyle = '#87CEEB';
+                for (let i = 0; i < 3; i++) {
+                    for (let j = 0; j < 2; j++) {
+                        ctx.fillRect(building.x + 10 + i * 15, building.y + 10 + j * 20, 8, 12);
+                    }
+                }
+            });
+        }
+        
+        // UI 그리기
+        function drawUI() {
+            // 생존자 수 배경
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(10, 10, 200, 80);
+            
+            // 생존자 수 테두리
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(10, 10, 200, 80);
+            
+            // 생존자 수 텍스트
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('생존자: ' + 생존자수 + '명', 20, 35);
+            ctx.fillText('점수: ' + 플레이어점수, 20, 60);
+            
+            // 체력바
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(10, 100, 200, 30);
+            
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(10, 100, 200, 30);
+            
+            // 체력바 채우기
+            const healthPercent = 플레이어.health / 플레이어.maxHealth;
+            if (healthPercent > 0.6) {
+                ctx.fillStyle = '#32CD32'; // 녹색
+            } else if (healthPercent > 0.3) {
+                ctx.fillStyle = '#FFD700'; // 노랑
+            } else {
+                ctx.fillStyle = '#FF4500'; // 빨강
+            }
+            ctx.fillRect(12, 102, 196 * healthPercent, 26);
+            
+            // 체력 텍스트
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText('체력: ' + 플레이어.health + '/' + 플레이어.maxHealth, 20, 120);
+            
+            // 탄약 정보
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(10, 140, 200, 40);
+            
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(10, 140, 200, 40);
+            
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText('탄약: ' + 플레이어.ammo + '/' + 플레이어.maxAmmo, 20, 160);
+            ctx.fillText('재장전: R키', 20, 180);
+            
+            // 조작 안내
+            ctx.fillStyle = '#87CEEB';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText('WASD: 이동', 10, 200);
+            ctx.fillText('마우스 클릭: 총 쏘기', 10, 220);
+            ctx.fillText('R: 재시작', 10, 240);
+        }
+        
+        // 시작 화면 그리기
+        function draw시작화면() {
+            // 배경 그리기
+            draw배경();
+            
+            // 반투명 오버레이
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 제목
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 48px Arial';
+            ctx.fillText('배틀그라운드 생존 게임', 250, 150);
+            
+            // 부제목
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText('마지막 생존자가 되세요!', 350, 200);
+            
+            // 시작 안내
+            ctx.fillStyle = '#87CEEB';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('스페이스바를 눌러 게임 시작', 380, 300);
+            
+            // 게임 설명
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '16px Arial';
+            ctx.fillText('• WASD키로 이동하세요', 400, 350);
+            ctx.fillText('• 마우스 클릭으로 총을 쏘세요', 400, 370);
+            ctx.fillText('• 다른 생존자들을 물리치세요', 400, 390);
+            ctx.fillText('• 마지막까지 살아남으세요!', 400, 410);
+        }
+        
+        // 게임오버 화면
+        function draw게임오버() {
+            // 반투명 오버레이
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 게임오버 텍스트
+            ctx.fillStyle = '#FF0000';
+            ctx.font = 'bold 48px Arial';
+            ctx.fillText('GAME OVER', 400, 200);
+            
+            // 점수 표시
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText('최종 점수: ' + 플레이어점수, 420, 250);
+            
+            // 재시작 안내
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('R키를 눌러 재시작하세요!', 400, 300);
+        }
+        
+        // 메인 게임 루프
+        function gameLoop() {
+            if (게임상태 === '시작화면') {
+                draw시작화면();
+            } else if (!게임오버) {
+                // 게임 진행
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // 배경 그리기
+                draw배경();
+                
+                // 게임 로직 업데이트
+                update플레이어();
+                
+                // 게임 요소들 그리기
+                draw플레이어();
+                drawUI();
+                
+            } else {
+                // 게임오버 화면
+                draw배경();
+                draw플레이어();
+                drawUI();
+                draw게임오버();
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 게임 시작
+        console.log("배틀그라운드 생존 게임 준비 완료!");
+        console.log("스페이스바를 눌러 게임을 시작하세요!");
+        
+        gameLoop();
+    </script>
+</body>
+</html>

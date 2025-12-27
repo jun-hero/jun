@@ -49,7 +49,8 @@
         <div id="gameInfo">점수: 0 🏆</div>
         <canvas id="gameCanvas" width="800" height="400"></canvas>
         <div id="instructions">
-            ← → 키로 이동해볼까? | 스페이스로 점프! | Z키로 바나나 던지기! 🍌
+            ← → 키로 이동! | 스페이스로 점프! | Z키로 바나나 던지기! 🍌<br>
+            A/D키 또는 마우스 클릭으로 방향 바꾸기! 👀
         </div>
         <div class="encouragement" id="encouragementText">게임 시작! 정말 잘할 수 있을 거야! ⭐</div>
     </div>
@@ -112,6 +113,20 @@
                 showEncouragement("멋진 바나나 던지기! 🍌");
             }
             
+            // A키: 왼쪽을 바라보기 - 새로운 방향 조작!
+            if ((e.key === 'a' || e.key === 'A') && !gameState.gameOver) {
+                hero.direction = -1;
+                console.log("👀 왼쪽을 바라보고 있어요!");
+                showEncouragement("왼쪽을 바라보고 있어요! 👀");
+            }
+            
+            // D키: 오른쪽을 바라보기 - 새로운 방향 조작!
+            if ((e.key === 'd' || e.key === 'D') && !gameState.gameOver) {
+                hero.direction = 1;
+                console.log("👀 오른쪽을 바라보고 있어요!");
+                showEncouragement("오른쪽을 바라보고 있어요! 👀");
+            }
+            
             // R키: 다시 시작 - 실수해도 괜찮아, 다시 해보자!
             if ((e.key === 'r' || e.key === 'R') && gameState.gameOver) {
                 resetGame();
@@ -123,16 +138,54 @@
             keys[e.key] = false;
         });
 
+        // 🖱️ 마우스 이벤트 - 마우스로 방향을 바꿀 수 있어요!
+        canvas.addEventListener('click', (e) => {
+            if (gameState.gameOver) return;
+            
+            // 마우스 클릭 위치에 따라 방향 결정
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            
+            if (mouseX < hero.x + hero.width / 2) {
+                // 마우스가 캐릭터 왼쪽에 있으면 왼쪽을 바라봐요
+                hero.direction = -1;
+                console.log("👀 마우스로 왼쪽을 바라보고 있어요!");
+                showEncouragement("마우스로 왼쪽을 바라보고 있어요! 👀");
+            } else {
+                // 마우스가 캐릭터 오른쪽에 있으면 오른쪽을 바라봐요
+                hero.direction = 1;
+                console.log("👀 마우스로 오른쪽을 바라보고 있어요!");
+                showEncouragement("마우스로 오른쪽을 바라보고 있어요! 👀");
+            }
+        });
+
         // 🍌 바나나 던지기 함수 - 우리 히어로의 특별한 능력!
         function throwBanana() {
+            // 캐릭터가 바라보는 방향에 따라 바나나 시작 위치 조정
+            let bananaX, bananaY;
+            
+            if (hero.direction > 0) {
+                // 오른쪽을 보고 있을 때 - 캐릭터 오른쪽에서 발사
+                bananaX = hero.x + hero.width;
+                bananaY = hero.y + hero.height / 2 - 5;
+            } else {
+                // 왼쪽을 보고 있을 때 - 캐릭터 왼쪽에서 발사
+                bananaX = hero.x - 20; // 바나나 너비만큼 왼쪽에서
+                bananaY = hero.y + hero.height / 2 - 5;
+            }
+            
             const newBanana = {
-                x: hero.x + (hero.direction > 0 ? hero.width : 0),
-                y: hero.y + hero.height / 2,
+                x: bananaX,
+                y: bananaY,
                 width: 20,
                 height: 10,
-                speed: hero.direction * 12,
-                color: '#ffff00'
+                speed: hero.direction * 12, // 방향에 따라 속도 결정
+                color: '#ffff00',
+                direction: hero.direction // 바나나도 방향 정보를 가져요!
             };
+            
+            // 디버깅을 위한 로그
+            console.log(`🍌 바나나 발사! 방향: ${hero.direction}, 속도: ${newBanana.speed}, 위치: (${bananaX}, ${bananaY})`);
             bananas.push(newBanana);
             
             // 바나나를 던질 때마다 격려해주자!
@@ -183,12 +236,12 @@
                 hero.x -= 5;
                 hero.direction = -1; // 왼쪽을 보고 있어요
                 console.log("🏃‍♂️ 왼쪽으로 달려가는중! 정말 빨라!");
-            }
-            if (keys['ArrowRight'] && hero.x < canvas.width - hero.width) {
+            } else if (keys['ArrowRight'] && hero.x < canvas.width - hero.width) {
                 hero.x += 5;
                 hero.direction = 1; // 오른쪽을 보고 있어요
                 console.log("🏃‍♂️ 오른쪽으로 달려가는중! 멋져!");
             }
+            // 움직이지 않을 때는 이전 방향을 유지해요!
 
             // 🦘 점프 시스템 - 하늘 높이 뛰어올라보자!
             if (keys[' '] && !hero.isJumping) {
@@ -212,9 +265,17 @@
             // 🍌 바나나 움직임 - 던진 바나나들이 날아다녀요!
             bananas.forEach((banana, index) => {
                 banana.x += banana.speed;
-                // 화면 밖으로 나가면 사라져요
-                if (banana.x > canvas.width + 50 || banana.x < -50) {
-                    bananas.splice(index, 1);
+                // 화면 밖으로 나가면 사라져요 (방향에 따라!)
+                if (banana.direction > 0) {
+                    // 오른쪽으로 날아가는 바나나
+                    if (banana.x > canvas.width + 50) {
+                        bananas.splice(index, 1);
+                    }
+                } else {
+                    // 왼쪽으로 날아가는 바나나
+                    if (banana.x < -50) {
+                        bananas.splice(index, 1);
+                    }
                 }
             });
 
@@ -327,27 +388,55 @@
             ctx.arc(hero.x + 30, hero.y + 15, 3, 0, Math.PI * 2);
             ctx.fill();
             
-            // 방향 표시 (화살표)
+            // 방향 표시 (더 멋진 화살표!)
             ctx.fillStyle = '#ff0000';
             if (hero.direction > 0) {
-                // 오른쪽 화살표
-                ctx.fillRect(hero.x + 35, hero.y + 25, 8, 2);
-                ctx.fillRect(hero.x + 40, hero.y + 22, 2, 8);
+                // 오른쪽 화살표 (더 크고 멋지게!)
+                ctx.fillRect(hero.x + 35, hero.y + 25, 10, 3);
+                ctx.fillRect(hero.x + 42, hero.y + 20, 3, 13);
+                // 화살표 머리
+                ctx.fillRect(hero.x + 42, hero.y + 20, 5, 3);
+                ctx.fillRect(hero.x + 42, hero.y + 30, 5, 3);
             } else {
-                // 왼쪽 화살표
-                ctx.fillRect(hero.x + 7, hero.y + 25, 8, 2);
-                ctx.fillRect(hero.x + 8, hero.y + 22, 2, 8);
+                // 왼쪽 화살표 (더 크고 멋지게!)
+                ctx.fillRect(hero.x + 5, hero.y + 25, 10, 3);
+                ctx.fillRect(hero.x + 5, hero.y + 20, 3, 13);
+                // 화살표 머리
+                ctx.fillRect(hero.x + 3, hero.y + 20, 5, 3);
+                ctx.fillRect(hero.x + 3, hero.y + 30, 5, 3);
             }
 
             // 🍌 날아다니는 바나나들 그리기!
-            ctx.fillStyle = '#ffff00';
             bananas.forEach(banana => {
-                ctx.fillRect(banana.x, banana.y, banana.width, banana.height);
-                // 바나나에 귀여운 점들 추가
-                ctx.fillStyle = '#ffa500';
-                ctx.fillRect(banana.x + 3, banana.y + 2, 2, 2);
-                ctx.fillRect(banana.x + 8, banana.y + 6, 2, 2);
+                // 바나나 몸체
                 ctx.fillStyle = '#ffff00';
+                ctx.fillRect(banana.x, banana.y, banana.width, banana.height);
+                
+                // 바나나에 귀여운 점들 추가 (방향에 따라 다르게!)
+                ctx.fillStyle = '#ffa500';
+                if (banana.direction > 0) {
+                    // 오른쪽으로 날아가는 바나나
+                    ctx.fillRect(banana.x + 3, banana.y + 2, 2, 2);
+                    ctx.fillRect(banana.x + 8, banana.y + 6, 2, 2);
+                    // 바나나 끝 부분 (오른쪽)
+                    ctx.fillRect(banana.x + 18, banana.y + 4, 2, 2);
+                } else {
+                    // 왼쪽으로 날아가는 바나나
+                    ctx.fillRect(banana.x + 15, banana.y + 2, 2, 2);
+                    ctx.fillRect(banana.x + 10, banana.y + 6, 2, 2);
+                    // 바나나 끝 부분 (왼쪽)
+                    ctx.fillRect(banana.x, banana.y + 4, 2, 2);
+                }
+                
+                // 바나나 궤적 효과 (방향에 따라!)
+                ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                if (banana.direction > 0) {
+                    // 오른쪽으로 날아갈 때 왼쪽에 궤적
+                    ctx.fillRect(banana.x - 5, banana.y + 2, 5, 6);
+                } else {
+                    // 왼쪽으로 날아갈 때 오른쪽에 궤적
+                    ctx.fillRect(banana.x + 20, banana.y + 2, 5, 6);
+                }
             });
 
             // 👹 악당들 그리기!
@@ -429,6 +518,8 @@
         console.log("   ← → 키: 좌우 이동 (달려보자!)");
         console.log("   스페이스: 점프 (높이 뛰어올라!)");
         console.log("   Z키: 바나나 던지기 (멋진 무기야!)");
+        console.log("   A/D키: 방향 바꾸기 (어디를 바라볼까?)");
+        console.log("   마우스 클릭: 방향 바꾸기 (클릭한 곳을 바라봐요!)");
         console.log("   R키: 다시 시작 (언제든 새로 시작할 수 있어!)");
         console.log("🎯 목표: 악당들을 바나나로 물리치고 높은 점수를 얻어보자!");
         console.log("💝 기억해: 실수해도 괜찮아! 모든 게임 개발자들도 실수를 하거든!");

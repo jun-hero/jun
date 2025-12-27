@@ -63,7 +63,7 @@
         // 게임 상태
         let gameState = {
             score: 0,
-            coins: 0,
+            coins: parseInt(localStorage.getItem('heroTowerDefenseCoins')) || 0, // 로컬 스토리지에서 코인 불러오기
             title: "🌱 새싹 전사",
             gameTime: 0,
             isPaused: false,
@@ -71,31 +71,39 @@
             isGachaOpen: false,
             enemiesKilled: 0,
             crowsKilled: 0,
+            tanksKilled: 0,
+            ninjasKilled: 0,
             gachaResult: null,
             isDivineBlessing: false,
             divineBlessingTimer: 0,
             isGameOver: false,
             gameOverTimer: 0,
-            gameDuration: 30, // 30초 게임
-            bossSpawnTime: 24, // 24초에 보스 출현
+            gameDuration: 60, // 60초 게임 (1분)
+            bossSpawnTime: 48, // 48초에 보스 출현 (1분의 80% 지점)
             bossSpawned: false,
             isSniperActive: false,
             sniperTimer: 0,
             sniperBullets: [],
             isFlamethrowerActive: false,
             flamethrowerTimer: 0,
-            flamethrowerBullets: []
+            flamethrowerBullets: [],
+            activeIntervals: [], // 활성화된 타이머들을 추적
+            difficulty: 1 // 난이도 시스템
         };
         
         // 게임 객체들
         const enemies = [];
         const crows = [];
+        const tanks = []; // 새로운 적: 탱크
+        const ninjas = []; // 새로운 적: 닌자
         const bullets = [];
         const bosses = [];
         
         // 타이머들
         let enemySpawnTimer = 0;
         let crowSpawnTimer = 0;
+        let tankSpawnTimer = 0;
+        let ninjaSpawnTimer = 0;
         
         // 플레이어
         const player = {
@@ -114,6 +122,11 @@
         function gameLoop() {
             if (!gameState.isPaused && !gameState.isShopOpen && !gameState.isGachaOpen) {
                 updateGame();
+            } else {
+                // 게임이 일시정지되어 있을 때 디버깅
+                if (Math.floor(gameState.gameTime * 60) % 60 === 0) {
+                    console.log('게임 일시정지 상태 - isPaused:', gameState.isPaused, 'isShopOpen:', gameState.isShopOpen, 'isGachaOpen:', gameState.isGachaOpen);
+                }
             }
             drawGame();
             requestAnimationFrame(gameLoop);
@@ -122,17 +135,38 @@
         // 게임 업데이트
         function updateGame() {
             gameState.gameTime += 1/60;
+            
+            // 게임 시간 디버깅 (10초마다)
+            if (Math.floor(gameState.gameTime) % 10 === 0 && gameState.gameTime > 0) {
+                console.log('게임 시간:', gameState.gameTime.toFixed(1), '초, 난이도:', gameState.difficulty);
+            }
+            
+            // 난이도 증가 (30초마다)
+            if (Math.floor(gameState.gameTime) % 30 === 0 && gameState.gameTime > 0) {
+                gameState.difficulty += 0.5;
+                console.log('난이도 증가! 현재 난이도:', gameState.difficulty);
+            }
+            
             updatePlayer();
             updateEnemies();
             updateCrows();
+            updateTanks();
+            updateNinjas();
             updateBosses();
             updateBullets();
             spawnEnemies();
             spawnCrows();
+            spawnTanks();
+            spawnNinjas();
             spawnBoss();
             checkCollisions();
             checkGameOver();
             checkGameWin();
+            
+            // 디버깅: 매 프레임마다 게임 상태 확인
+            if (Math.floor(gameState.gameTime * 60) % 60 === 0) { // 1초마다
+                console.log('게임 상태 확인 - 시간:', gameState.gameTime.toFixed(1), '초, 탱크:', tanks.length, '개, 닌자:', ninjas.length, '개');
+            }
         }
         
         // 플레이어 업데이트
@@ -167,12 +201,9 @@
             if (gameState.isSniperActive) {
                 gameState.sniperTimer += 1/60;
                 if (gameState.sniperTimer >= 5) { // 5초 후 스나이퍼 해제
-                                gameState.isSniperActive = false;
-            gameState.sniperTimer = 0;
-            gameState.sniperBullets = [];
-            gameState.isFlamethrowerActive = false;
-            gameState.flamethrowerTimer = 0;
-            gameState.flamethrowerBullets = [];
+                    gameState.isSniperActive = false;
+                    gameState.sniperTimer = 0;
+                    gameState.sniperBullets = [];
                     console.log('스나이퍼 저격 시간 종료!');
                 }
             }
@@ -193,18 +224,21 @@
         function spawnEnemies() {
             enemySpawnTimer += 1/60;
             
-            // 더 쉽게 적 생성 (1초마다, 최대 3마리)
-            if (enemySpawnTimer > 1 && enemies.length < 3) {
+            // 난이도에 따라 적 생성 속도 증가
+            const spawnInterval = Math.max(0.5, 1.5 - gameState.difficulty * 0.1);
+            const maxEnemies = Math.min(5, 3 + Math.floor(gameState.difficulty));
+            
+            if (enemySpawnTimer > spawnInterval && enemies.length < maxEnemies) {
                 enemies.push({
                     x: canvas.width,
                     y: 450,
                     width: 40,
                     height: 60,
-                    speed: -0.8, // 더 느리게
-                    health: 15 // 체력 줄임
+                    speed: -(0.8 + gameState.difficulty * 0.2), // 난이도에 따라 빠르게
+                    health: Math.floor(15 + gameState.difficulty * 5) // 난이도에 따라 체력 증가
                 });
                 enemySpawnTimer = 0;
-                console.log('적 생성! 현재 적 수:', enemies.length, '위치:', canvas.width, 450);
+                console.log('적 생성! 현재 적 수:', enemies.length, '난이도:', gameState.difficulty);
             }
         }
         
@@ -230,18 +264,79 @@
         function spawnCrows() {
             crowSpawnTimer += 1/60;
             
-            // 더 쉽게 까마귀 생성 (2초마다, 최대 2마리)
-            if (crowSpawnTimer > 2 && crows.length < 2) {
+            // 난이도에 따라 까마귀 생성 속도 증가
+            const spawnInterval = Math.max(1, 3 - gameState.difficulty * 0.2);
+            const maxCrows = Math.min(4, 2 + Math.floor(gameState.difficulty * 0.5));
+            
+            if (crowSpawnTimer > spawnInterval && crows.length < maxCrows) {
                 crows.push({
                     x: canvas.width,
                     y: Math.random() * 200 + 100,
                     width: 30,
                     height: 30,
-                    speed: -1.2, // 더 느리게
-                    health: 12 // 체력 줄임
+                    speed: -(1.2 + gameState.difficulty * 0.3), // 난이도에 따라 빠르게
+                    health: Math.floor(12 + gameState.difficulty * 3) // 난이도에 따라 체력 증가
                 });
                 crowSpawnTimer = 0;
-                console.log('까마귀 생성! 현재 까마귀 수:', crows.length, '위치:', canvas.width, Math.random() * 200 + 100);
+                console.log('까마귀 생성! 현재 까마귀 수:', crows.length, '난이도:', gameState.difficulty);
+            }
+        }
+        
+        // 탱크 생성 (새로운 적)
+        function spawnTanks() {
+            tankSpawnTimer += 1/60;
+            
+            // 15초 후부터 탱크 등장
+            if (gameState.gameTime > 15) {
+                const spawnInterval = Math.max(3, 8 - gameState.difficulty * 0.5);
+                const maxTanks = Math.min(2, 1 + Math.floor(gameState.difficulty * 0.3));
+                
+                if (tankSpawnTimer > spawnInterval && tanks.length < maxTanks) {
+                    tanks.push({
+                        x: canvas.width,
+                        y: 450,
+                        width: 60,
+                        height: 40,
+                        speed: -(0.5 + gameState.difficulty * 0.1), // 느리지만 강함
+                        health: Math.floor(50 + gameState.difficulty * 10), // 높은 체력
+                        maxHealth: Math.floor(50 + gameState.difficulty * 10),
+                        isTank: true
+                    });
+                    tankSpawnTimer = 0;
+                    console.log('🚗 탱크 생성! 현재 탱크 수:', tanks.length, '난이도:', gameState.difficulty, '게임시간:', gameState.gameTime);
+                }
+            } else {
+                console.log('탱크 대기 중... 게임시간:', gameState.gameTime, '남은 시간:', 15 - gameState.gameTime);
+            }
+        }
+        
+        // 닌자 생성 (새로운 적)
+        function spawnNinjas() {
+            ninjaSpawnTimer += 1/60;
+            
+            // 25초 후부터 닌자 등장
+            if (gameState.gameTime > 25) {
+                const spawnInterval = Math.max(2, 6 - gameState.difficulty * 0.4);
+                const maxNinjas = Math.min(3, 1 + Math.floor(gameState.difficulty * 0.4));
+                
+                if (ninjaSpawnTimer > spawnInterval && ninjas.length < maxNinjas) {
+                    ninjas.push({
+                        x: canvas.width,
+                        y: Math.random() * 300 + 100, // 랜덤 높이
+                        width: 25,
+                        height: 35,
+                        speed: -(1.5 + gameState.difficulty * 0.4), // 매우 빠름
+                        health: Math.floor(25 + gameState.difficulty * 8), // 중간 체력
+                        maxHealth: Math.floor(25 + gameState.difficulty * 8),
+                        isNinja: true,
+                        jumpTimer: 0,
+                        isJumping: false
+                    });
+                    ninjaSpawnTimer = 0;
+                    console.log('🥷 닌자 생성! 현재 닌자 수:', ninjas.length, '난이도:', gameState.difficulty, '게임시간:', gameState.gameTime);
+                }
+            } else {
+                console.log('닌자 대기 중... 게임시간:', gameState.gameTime, '남은 시간:', 25 - gameState.gameTime);
             }
         }
         
@@ -330,6 +425,88 @@
             }
         }
         
+        // 탱크 업데이트 (새로운 적)
+        function updateTanks() {
+            for (let i = tanks.length - 1; i >= 0; i--) {
+                const tank = tanks[i];
+                
+                // 탱크가 플레이어를 향해 천천히 이동
+                tank.x += tank.speed;
+                
+                // 탱크와 플레이어 충돌 (매우 강한 데미지)
+                if (tank.x < player.x + 30 && 
+                    tank.x + 60 > player.x &&
+                    tank.y < player.y + 60 &&
+                    tank.y + 40 > player.y) {
+                    
+                    if (!player.isDefending && !gameState.isDivineBlessing) {
+                        player.health -= 25; // 탱크는 매우 강한 데미지
+                        console.log('플레이어가 탱크에게 맞았습니다! 체력:', player.health);
+                    } else if (gameState.isDivineBlessing) {
+                        console.log('신의 축복으로 탱크 공격을 막았습니다!');
+                    } else {
+                        console.log('방어막으로 탱크 공격을 막았습니다!');
+                    }
+                    
+                    // 탱크는 제거되지 않음 (체력이 남아있으면)
+                }
+                
+                // 화면 밖으로 나가면 제거
+                if (tank.x < -100) {
+                    tanks.splice(i, 1);
+                }
+            }
+        }
+        
+        // 닌자 업데이트 (새로운 적)
+        function updateNinjas() {
+            for (let i = ninjas.length - 1; i >= 0; i--) {
+                const ninja = ninjas[i];
+                
+                // 닌자가 플레이어를 향해 매우 빠르게 이동
+                ninja.x += ninja.speed;
+                
+                // 닌자 점프 시스템
+                ninja.jumpTimer += 1/60;
+                if (ninja.jumpTimer > 2) { // 2초마다 점프
+                    ninja.isJumping = true;
+                    ninja.jumpTimer = 0;
+                }
+                
+                // 닌자 점프 애니메이션
+                if (ninja.isJumping) {
+                    ninja.y += Math.sin(ninja.jumpTimer * 10) * 2; // 사인파 점프
+                    if (ninja.jumpTimer > 0.5) {
+                        ninja.isJumping = false;
+                    }
+                }
+                
+                // 닌자와 플레이어 충돌 (높은 데미지)
+                if (ninja.x < player.x + 30 && 
+                    ninja.x + 25 > player.x &&
+                    ninja.y < player.y + 60 &&
+                    ninja.y + 35 > player.y) {
+                    
+                    if (!player.isDefending && !gameState.isDivineBlessing) {
+                        player.health -= 20; // 닌자는 높은 데미지
+                        console.log('플레이어가 닌자에게 맞았습니다! 체력:', player.health);
+                    } else if (gameState.isDivineBlessing) {
+                        console.log('신의 축복으로 닌자 공격을 막았습니다!');
+                    } else {
+                        console.log('방어막으로 닌자 공격을 막았습니다!');
+                    }
+                    
+                    ninjas.splice(i, 1);
+                    continue;
+                }
+                
+                // 화면 밖으로 나가면 제거
+                if (ninja.x < -50) {
+                    ninjas.splice(i, 1);
+                }
+            }
+        }
+        
         // 보스 업데이트
         function updateBosses() {
             for (let i = bosses.length - 1; i >= 0; i--) {
@@ -381,11 +558,24 @@
             // 스나이퍼 총알 업데이트
             for (let i = gameState.sniperBullets.length - 1; i >= 0; i--) {
                 const sniperBullet = gameState.sniperBullets[i];
-                sniperBullet.x += sniperBullet.speedX;
-                sniperBullet.y += sniperBullet.speedY;
+                
+                // 경고 시간 업데이트
+                if (sniperBullet.isWarning) {
+                    sniperBullet.warningTime += 1/60; // 1/60초씩 증가
+                    
+                    // 1초 후 경고 해제하고 실제 총알로 변환
+                    if (sniperBullet.warningTime >= 1) {
+                        sniperBullet.isWarning = false;
+                        console.log('스나이퍼 총알 경고 해제! 실제 총알로 변환!');
+                    }
+                } else {
+                    // 실제 총알 이동
+                    sniperBullet.x += sniperBullet.speedX;
+                    sniperBullet.y += sniperBullet.speedY;
+                }
                 
                 // 화면 밖으로 나가면 제거
-                if (sniperBullet.x > canvas.width || sniperBullet.y < 0) {
+                if (sniperBullet.x > canvas.width || sniperBullet.y > canvas.height) {
                     gameState.sniperBullets.splice(i, 1);
                 }
             }
@@ -433,7 +623,8 @@
                         if (enemy.health <= 0) {
                             enemies.splice(eIndex, 1);
                             gameState.score += 100;
-                            gameState.coins += 30;
+                            gameState.coins += 10; // 30에서 10으로 줄임
+                            saveCoins(); // 코인 저장
                             gameState.enemiesKilled++;
                             updateTitle();
                             console.log('적 처치! 점수:', gameState.score, '코인:', gameState.coins);
@@ -458,7 +649,8 @@
                         if (crow.health <= 0) {
                             crows.splice(cIndex, 1);
                             gameState.score += 150;
-                            gameState.coins += 50;
+                            gameState.coins += 15; // 50에서 15로 줄임
+                            saveCoins(); // 코인 저장
                             gameState.crowsKilled++;
                             updateTitle();
                             console.log('까마귀 처치! 점수:', gameState.score, '코인:', gameState.coins);
@@ -482,7 +674,56 @@
                             bosses.splice(bossIndex, 1);
                             gameState.score += 500; // 보스 처치 시 큰 점수
                             gameState.coins += 200; // 보스 처치 시 많은 코인
+                            saveCoins(); // 코인 저장
                             console.log('👹 보스 처치! 점수:', gameState.score, '코인:', gameState.coins);
+                        }
+                        break;
+                    }
+                }
+                
+                // 탱크와 총알 충돌
+                for (let tankIndex = tanks.length - 1; tankIndex >= 0; tankIndex--) {
+                    const tank = tanks[tankIndex];
+                    if (bullet.x < tank.x + 60 &&
+                        bullet.x + 15 > tank.x &&
+                        bullet.y < tank.y + 40 &&
+                        bullet.y + 8 > tank.y) {
+                        
+                        tank.health -= 15;
+                        bullets.splice(bIndex, 1);
+                        
+                        if (tank.health <= 0) {
+                            tanks.splice(tankIndex, 1);
+                            gameState.score += 200; // 탱크 처치 시 중간 점수
+                            gameState.coins += 25; // 80에서 25로 줄임
+                            saveCoins(); // 코인 저장
+                            gameState.tanksKilled++;
+                            updateTitle();
+                            console.log('🚗 탱크 처치! 점수:', gameState.score, '코인:', gameState.coins);
+                        }
+                        break;
+                    }
+                }
+                
+                // 닌자와 총알 충돌
+                for (let ninjaIndex = ninjas.length - 1; ninjaIndex >= 0; ninjaIndex--) {
+                    const ninja = ninjas[ninjaIndex];
+                    if (bullet.x < ninja.x + 25 &&
+                        bullet.x + 15 > ninja.x &&
+                        bullet.y < ninja.y + 35 &&
+                        bullet.y + 8 > ninja.y) {
+                        
+                        ninja.health -= 15;
+                        bullets.splice(bIndex, 1);
+                        
+                        if (ninja.health <= 0) {
+                            ninjas.splice(ninjaIndex, 1);
+                            gameState.score += 180; // 닌자 처치 시 중간 점수
+                            gameState.coins += 20; // 70에서 20으로 줄임
+                            saveCoins(); // 코인 저장
+                            gameState.ninjasKilled++;
+                            updateTitle();
+                            console.log('🥷 닌자 처치! 점수:', gameState.score, '코인:', gameState.coins);
                         }
                         break;
                     }
@@ -505,7 +746,8 @@
                         enemies.splice(eIndex, 1);
                         gameState.sniperBullets.splice(sIndex, 1);
                         gameState.score += 100;
-                        gameState.coins += 30;
+                        gameState.coins += 10; // 30에서 10으로 줄임
+                        saveCoins(); // 코인 저장
                         gameState.enemiesKilled++;
                         updateTitle();
                         sniperHit = true;
@@ -527,7 +769,8 @@
                         crows.splice(cIndex, 1);
                         gameState.sniperBullets.splice(sIndex, 1);
                         gameState.score += 150;
-                        gameState.coins += 50;
+                        gameState.coins += 15; // 50에서 15로 줄임
+                        saveCoins(); // 코인 저장
                         gameState.crowsKilled++;
                         updateTitle();
                         console.log('스나이퍼로 까마귀 처치!');
@@ -550,6 +793,7 @@
                             bosses.splice(bossIndex, 1);
                             gameState.score += 500;
                             gameState.coins += 200;
+                            saveCoins(); // 코인 저장
                             console.log('스나이퍼로 보스 처치!');
                         }
                         break;
@@ -646,6 +890,8 @@
             // 적들 그리기
             drawEnemies();
             drawCrows();
+            drawTanks();
+            drawNinjas();
             drawBosses();
             drawBullets();
             drawSniperBullets();
@@ -1033,6 +1279,102 @@
             });
         }
         
+        // 탱크 그리기 (새로운 적)
+        function drawTanks() {
+            tanks.forEach(tank => {
+                // 탱크 몸체 (회색)
+                const tankGradient = ctx.createLinearGradient(tank.x, tank.y, tank.x + 60, tank.y + 40);
+                tankGradient.addColorStop(0, '#696969');
+                tankGradient.addColorStop(0.5, '#808080');
+                tankGradient.addColorStop(1, '#A9A9A9');
+                ctx.fillStyle = tankGradient;
+                ctx.fillRect(tank.x, tank.y, tank.width, tank.height);
+                
+                // 탱크 포신 (검은색)
+                ctx.fillStyle = '#2F2F2F';
+                ctx.fillRect(tank.x + 45, tank.y + 15, 20, 10);
+                
+                // 탱크 바퀴 (검은색)
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(tank.x + 10, tank.y + 40, 8, 0, Math.PI * 2);
+                ctx.arc(tank.x + 50, tank.y + 40, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 탱크 장갑판 (어두운 회색)
+                ctx.fillStyle = '#4A4A4A';
+                ctx.fillRect(tank.x + 5, tank.y + 5, 50, 30);
+                
+                // 탱크 윤곽선
+                ctx.strokeStyle = '#2F2F2F';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(tank.x, tank.y, tank.width, tank.height);
+                
+                // 탱크 체력바
+                const healthPercent = tank.health / tank.maxHealth;
+                ctx.fillStyle = '#FF0000';
+                ctx.fillRect(tank.x, tank.y - 15, 60, 8);
+                ctx.fillStyle = '#00FF00';
+                ctx.fillRect(tank.x, tank.y - 15, 60 * healthPercent, 8);
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(tank.x, tank.y - 15, 60, 8);
+            });
+        }
+        
+        // 닌자 그리기 (새로운 적)
+        function drawNinjas() {
+            ninjas.forEach(ninja => {
+                // 닌자 몸체 (검은색)
+                const ninjaGradient = ctx.createLinearGradient(ninja.x, ninja.y, ninja.x + 25, ninja.y + 35);
+                ninjaGradient.addColorStop(0, '#000000');
+                ninjaGradient.addColorStop(0.5, '#2F2F2F');
+                ninjaGradient.addColorStop(1, '#000000');
+                ctx.fillStyle = ninjaGradient;
+                ctx.fillRect(ninja.x, ninja.y, ninja.width, ninja.height);
+                
+                // 닌자 머리 (검은색)
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(ninja.x + 12, ninja.y + 8, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 닌자 눈 (빨간색)
+                ctx.fillStyle = '#FF0000';
+                ctx.beginPath();
+                ctx.arc(ninja.x + 10, ninja.y + 6, 2, 0, Math.PI * 2);
+                ctx.arc(ninja.x + 14, ninja.y + 6, 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 닌자 검 (회색)
+                ctx.fillStyle = '#C0C0C0';
+                ctx.fillRect(ninja.x + 25, ninja.y + 15, 15, 3);
+                
+                // 닌자 손 (검은색)
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(ninja.x + 5, ninja.y + 20, 8, 4);
+                ctx.fillRect(ninja.x + 12, ninja.y + 20, 8, 4);
+                
+                // 닌자 다리 (검은색)
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(ninja.x + 8, ninja.y + 30, 4, 5);
+                ctx.fillRect(ninja.x + 13, ninja.y + 30, 4, 5);
+                
+                // 닌자 윤곽선
+                ctx.strokeStyle = '#2F2F2F';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(ninja.x, ninja.y, ninja.width, ninja.height);
+                
+                // 닌자 점프 효과
+                if (ninja.isJumping) {
+                    ctx.fillStyle = 'rgba(255, 0, 0, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(ninja.x + 12, ninja.y + 35, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+        }
+        
         // 총알 그리기
         function drawBullets() {
             bullets.forEach(bullet => {
@@ -1055,6 +1397,10 @@
         
         // 스나이퍼 총알 그리기
         function drawSniperBullets() {
+            if (gameState.sniperBullets.length > 0) {
+                console.log('스나이퍼 총알 그리기 중... 총알 수:', gameState.sniperBullets.length);
+            }
+            
             gameState.sniperBullets.forEach(sniperBullet => {
                 // 스나이퍼 총알 (빨간색, 더 크고 강력해 보임)
                 const sniperGradient = ctx.createLinearGradient(sniperBullet.x, sniperBullet.y, sniperBullet.x + sniperBullet.width, sniperBullet.y);
@@ -1173,12 +1519,50 @@
             
             ctx.fillStyle = '#FFD700';
             ctx.font = 'bold 30px Arial';
-            ctx.fillText('🏪 상점', 350, 200);
+            ctx.fillText('🏪 상점', 350, 150);
             
             ctx.fillStyle = '#FFFFFF';
             ctx.font = '20px Arial';
-            ctx.fillText('현재 코인: ' + gameState.coins, 300, 250);
-            ctx.fillText('Q: 상점 닫기', 300, 300);
+            ctx.fillText('현재 코인: ' + gameState.coins, 300, 200);
+            
+            // 상점 아이템들 (클릭 가능한 버튼으로 표시)
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText('🛒 구매 가능한 아이템 (클릭하세요!):', 200, 250);
+            
+            // 신의 축복 버튼
+            ctx.fillStyle = gameState.coins >= 500 ? '#00FF00' : '#FF0000';
+            ctx.fillRect(200, 260, 400, 30);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(200, 260, 400, 30);
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 18px Arial';
+            ctx.fillText('🙏 신의 축복 (500코인) - 5초간 무적 + 체력 완전 회복', 210, 280);
+            
+            // 스나이퍼 저격 버튼
+            ctx.fillStyle = gameState.coins >= 800 ? '#00FF00' : '#FF0000';
+            ctx.fillRect(200, 300, 400, 30);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(200, 300, 400, 30);
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 18px Arial';
+            ctx.fillText('🎯 스나이퍼 저격 (800코인) - 5초간 위에서 대각선 저격', 210, 320);
+            
+            // 화염방사기 버튼
+            ctx.fillStyle = gameState.coins >= 1200 ? '#00FF00' : '#FF0000';
+            ctx.fillRect(200, 340, 400, 30);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(200, 340, 400, 30);
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 18px Arial';
+            ctx.fillText('🔥 화염방사기 (1200코인) - 8초간 근처 모든 적 제거', 210, 360);
+            
+            ctx.fillStyle = '#00FF00';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('Q: 상점 닫기', 200, 400);
         }
         
         // 뽑기 오버레이
@@ -1410,11 +1794,11 @@
             if (gameState.coins >= cost) {
                 gameState.coins -= cost;
                 
-                // 50% 확률로 신의 축복 또는 번개 효과
+                // 20% 확률로 신의 축복 또는 번개 효과 (기존 50%에서 낮춤)
                 const divineChance = Math.random();
                 let result;
                 
-                if (divineChance < 0.5) { // 50% 확률
+                if (divineChance < 0.2) { // 20% 확률로 낮춤
                     if (type === 1) {
                         result = '🙏 신의 축복 (일반)';
                     } else if (type === 2) {
@@ -1423,12 +1807,23 @@
                         const divineOptions = ['🙏 신의 축복 (전설)', '🌟 신의 은총 (최고급)', '✨ 신의 권능'];
                         result = divineOptions[Math.floor(Math.random() * divineOptions.length)];
                     }
-                } else { // 50% 확률로 일반 보상
-                    result = rewards[Math.floor(Math.random() * rewards.length)];
+                } else { // 80% 확률로 일반 보상
+                    // 화염방사기와 스나이퍼 확률을 10% 높이기 위한 특별 처리
+                    const specialChance = Math.random();
+                    if (specialChance < 0.3) { // 30% 확률로 화염방사기나 스나이퍼 (기존보다 10% 높음)
+                        const specialOptions = ['🎯 스나이퍼 저격', '🔥 화염방사기'];
+                        result = specialOptions[Math.floor(Math.random() * specialOptions.length)];
+                    } else { // 70% 확률로 다른 일반 보상
+                        // 화염방사기와 스나이퍼를 제외한 보상 목록
+                        const normalRewards = rewards.filter(reward => 
+                            !reward.includes('스나이퍼 저격') && !reward.includes('화염방사기')
+                        );
+                        result = normalRewards[Math.floor(Math.random() * normalRewards.length)];
+                    }
                 }
                 
                 gameState.gachaResult = result;
-                console.log('뽑기 성공! 결과:', result, '신의 축복 확률:', divineChance < 0.5 ? '성공!' : '실패');
+                console.log('뽑기 성공! 결과:', result, '신의 축복 확률:', divineChance < 0.2 ? '성공!' : '실패');
                 
                 // 신의 축복 효과 적용
                 if (result.includes('신의 축복') || result.includes('신의 은총') || result.includes('신의 권능')) {
@@ -1467,6 +1862,21 @@
                     // 화염방사기 범위 공격 시작
                     startFlamethrowerMode();
                 }
+                
+                // 코인 보상 처리
+                if (result.includes('코인 50개')) {
+                    gameState.coins += 50;
+                    saveCoins(); // 코인 저장
+                    console.log('💰 코인 50개 획득! 현재 코인:', gameState.coins);
+                } else if (result.includes('코인 2배')) {
+                    gameState.coins *= 2;
+                    saveCoins(); // 코인 저장
+                    console.log('💰 코인 2배 증가! 현재 코인:', gameState.coins);
+                } else if (result.includes('코인 10배')) {
+                    gameState.coins *= 10;
+                    saveCoins(); // 코인 저장
+                    console.log('💰 코인 10배 증가! 현재 코인:', gameState.coins);
+                }
             } else {
                 gameState.gachaResult = '코인이 부족합니다!';
                 console.log('뽑기 실패: 코인 부족');
@@ -1475,10 +1885,22 @@
         
         // 스나이퍼 모드 시작 함수
         function startSniperMode() {
+            // 기존 스나이퍼 타이머 정리
+            gameState.activeIntervals.forEach(interval => {
+                if (interval.type === 'sniper') {
+                    clearInterval(interval.id);
+                }
+            });
+            
             // 0.5초마다 스나이퍼 총알 발사
             const sniperInterval = setInterval(() => {
+                console.log('스나이퍼 타이머 실행! isSniperActive:', gameState.isSniperActive);
+                
                 if (!gameState.isSniperActive) {
+                    console.log('스나이퍼 모드 비활성화됨, 타이머 정리');
                     clearInterval(sniperInterval);
+                    // 타이머 목록에서 제거
+                    gameState.activeIntervals = gameState.activeIntervals.filter(interval => interval.id !== sniperInterval);
                     return;
                 }
                 
@@ -1489,21 +1911,35 @@
                     width: 8,
                     height: 8,
                     speedX: (Math.random() * 3 + 2), // 오른쪽으로 이동
-                    speedY: (Math.random() * 3 + 2)  // 아래로 이동
+                    speedY: (Math.random() * 3 + 2),  // 아래로 이동
+                    warningTime: 0, // 경고 시간 추가
+                    isWarning: true // 경고 상태 추가
                 };
                 
                 gameState.sniperBullets.push(sniperBullet);
-                console.log('스나이퍼 총알 발사! 위치:', sniperBullet.x, sniperBullet.y);
+                console.log('스나이퍼 총알 발사! 위치:', sniperBullet.x, sniperBullet.y, '총알 수:', gameState.sniperBullets.length);
                 
-            }, 500); // 0.5초마다 발사
+            }, 2000); // 2초마다 발사 (0.5초에서 2초로 변경)
+            
+            // 타이머 목록에 추가
+            gameState.activeIntervals.push({ id: sniperInterval, type: 'sniper' });
         }
         
         // 화염방사기 모드 시작 함수
         function startFlamethrowerMode() {
+            // 기존 화염방사기 타이머 정리
+            gameState.activeIntervals.forEach(interval => {
+                if (interval.type === 'flamethrower') {
+                    clearInterval(interval.id);
+                }
+            });
+            
             // 1초마다 화염방사기 범위 공격
             const flamethrowerInterval = setInterval(() => {
                 if (!gameState.isFlamethrowerActive) {
                     clearInterval(flamethrowerInterval);
+                    // 타이머 목록에서 제거
+                    gameState.activeIntervals = gameState.activeIntervals.filter(interval => interval.id !== flamethrowerInterval);
                     return;
                 }
                 
@@ -1523,7 +1959,8 @@
                     if (distance <= range) {
                         enemies.splice(i, 1);
                         gameState.score += 100;
-                        gameState.coins += 30;
+                        gameState.coins += 10; // 30에서 10으로 줄임
+                        saveCoins(); // 코인 저장
                         gameState.enemiesKilled++;
                         updateTitle();
                         console.log('화염방사기로 근처 적 제거!');
@@ -1541,7 +1978,8 @@
                     if (distance <= range) {
                         crows.splice(i, 1);
                         gameState.score += 150;
-                        gameState.coins += 50;
+                        gameState.coins += 15; // 50에서 15로 줄임
+                        saveCoins(); // 코인 저장
                         gameState.crowsKilled++;
                         updateTitle();
                         console.log('화염방사기로 근처 까마귀 제거!');
@@ -1564,6 +2002,7 @@
                             bosses.splice(i, 1);
                             gameState.score += 500;
                             gameState.coins += 200;
+                            saveCoins(); // 코인 저장
                             console.log('화염방사기로 보스 제거!');
                         }
                     }
@@ -1573,30 +2012,113 @@
                 createFlamethrowerEffect();
                 
             }, 1000); // 1초마다 범위 공격
+            
+            // 타이머 목록에 추가
+            gameState.activeIntervals.push({ id: flamethrowerInterval, type: 'flamethrower' });
         }
         
         // 화염방사기 시각적 효과 생성
         function createFlamethrowerEffect() {
-            // 화염방사기 파티클 효과를 위한 임시 총알들 생성
-            for (let i = 0; i < 20; i++) {
-                const effectBullet = {
-                    x: player.x + 30 + Math.random() * 200,
-                    y: player.y + 30 + (Math.random() - 0.5) * 100,
-                    width: Math.random() * 8 + 4,
-                    height: Math.random() * 8 + 4,
-                    speedX: Math.random() * 3 + 2,
-                    speedY: (Math.random() - 0.5) * 2,
-                    life: 30 // 30프레임 동안 지속
-                };
-                gameState.flamethrowerBullets.push(effectBullet);
+            // 화염방사기 파티클 효과를 위한 임시 총알들 생성 (중복 방지)
+            const maxBullets = 20;
+            const currentBullets = gameState.flamethrowerBullets.length;
+            
+            if (currentBullets < maxBullets) {
+                for (let i = 0; i < Math.min(10, maxBullets - currentBullets); i++) {
+                    const effectBullet = {
+                        x: player.x + 30 + Math.random() * 200,
+                        y: player.y + 30 + (Math.random() - 0.5) * 100,
+                        width: Math.random() * 8 + 4,
+                        height: Math.random() * 8 + 4,
+                        speedX: Math.random() * 3 + 2,
+                        speedY: (Math.random() - 0.5) * 2,
+                        life: 30 // 30프레임 동안 지속
+                    };
+                    gameState.flamethrowerBullets.push(effectBullet);
+                }
             }
+        }
+        
+        // 상점에서 아이템 구매 함수
+        function buyItem(itemType) {
+            let cost = 0;
+            let itemName = '';
+            
+            if (itemType === 1) {
+                cost = 500;
+                itemName = '🙏 신의 축복';
+            } else if (itemType === 2) {
+                cost = 800;
+                itemName = '🎯 스나이퍼 저격';
+            } else if (itemType === 3) {
+                cost = 1200;
+                itemName = '🔥 화염방사기';
+            }
+            
+            if (gameState.coins >= cost) {
+                gameState.coins -= cost;
+                saveCoins(); // 코인 저장
+                
+                console.log(`상점에서 ${itemName} 구매! 비용: ${cost}코인, 남은 코인: ${gameState.coins}`);
+                
+                // 아이템 효과 적용
+                if (itemType === 1) {
+                    // 신의 축복 효과
+                    player.health = player.maxHealth; // 체력 완전 회복
+                    gameState.isDivineBlessing = true;
+                    gameState.divineBlessingTimer = 0;
+                    console.log('🙏 신의 축복 발동! 체력 완전 회복, 5초간 무적!');
+                } else if (itemType === 2) {
+                    // 스나이퍼 저격 효과
+                    gameState.isSniperActive = true;
+                    gameState.sniperTimer = 0;
+                    gameState.sniperBullets = [];
+                    console.log('🎯 스나이퍼 저격 모드 발동! 5초간 위에서 대각선 저격!');
+                    console.log('스나이퍼 상태:', gameState.isSniperActive);
+                    startSniperMode();
+                } else if (itemType === 3) {
+                    // 화염방사기 효과
+                    gameState.isFlamethrowerActive = true;
+                    gameState.flamethrowerTimer = 0;
+                    gameState.flamethrowerBullets = [];
+                    console.log('🔥 화염방사기 모드 발동! 8초간 근처 모든 적 제거!');
+                    startFlamethrowerMode();
+                }
+                
+                // 구매 성공 메시지 표시
+                showPurchaseMessage(itemName);
+            } else {
+                console.log(`코인이 부족합니다! 필요: ${cost}코인, 현재: ${gameState.coins}코인`);
+                showPurchaseMessage('코인 부족!');
+            }
+        }
+        
+        // 구매 메시지 표시 함수
+        function showPurchaseMessage(message) {
+            // 임시로 콘솔에 메시지 출력 (나중에 UI에 표시할 수 있음)
+            console.log('상점 메시지:', message);
+        }
+        
+        // 코인 저장 함수 (로컬 스토리지에 영구 저장)
+        function saveCoins() {
+            localStorage.setItem('heroTowerDefenseCoins', gameState.coins.toString());
+            console.log('코인 저장됨:', gameState.coins);
         }
         
         // 게임 리셋 함수
         function resetGame() {
+            // 활성화된 모든 타이머 정리
+            gameState.activeIntervals.forEach(interval => {
+                clearInterval(interval.id);
+            });
+            gameState.activeIntervals = [];
+            
+            // 코인을 로컬 스토리지에 저장 (영구 보존)
+            localStorage.setItem('heroTowerDefenseCoins', gameState.coins.toString());
+            
             // 게임 상태 리셋
             gameState.score = 0;
-            gameState.coins = 0;
+            // 코인은 그대로 유지 (로컬 스토리지에서 불러온 값이므로)
             gameState.title = "🌱 새싹 전사";
             gameState.gameTime = 0;
             gameState.isPaused = false;
@@ -1613,6 +2135,9 @@
             gameState.isSniperActive = false;
             gameState.sniperTimer = 0;
             gameState.sniperBullets = [];
+            gameState.isFlamethrowerActive = false;
+            gameState.flamethrowerTimer = 0;
+            gameState.flamethrowerBullets = [];
             
             // 플레이어 리셋
             player.x = 100;
@@ -1625,14 +2150,16 @@
             // 게임 객체들 리셋
             enemies.length = 0;
             crows.length = 0;
+            tanks.length = 0;
+            ninjas.length = 0;
             bullets.length = 0;
             bosses.length = 0;
-            gameState.sniperBullets.length = 0;
-            gameState.flamethrowerBullets.length = 0;
             
             // 타이머 리셋
             enemySpawnTimer = 0;
             crowSpawnTimer = 0;
+            tankSpawnTimer = 0;
+            ninjaSpawnTimer = 0;
             
             // 초기 적 생성
             enemies.push({
@@ -1644,7 +2171,7 @@
                 health: 15
             });
             
-            console.log('게임이 리셋되었습니다!');
+            console.log('게임이 리셋되었습니다! 코인:', gameState.coins);
         }
         
         // 키보드 이벤트
@@ -1676,6 +2203,14 @@
                 gameState.isShopOpen = !gameState.isShopOpen;
                 gameState.isGachaOpen = false;
                 console.log('상점:', gameState.isShopOpen ? '열림' : '닫힘');
+            } else if (gameState.isShopOpen) { // 상점이 열려있을 때만
+                if (e.key === '1') {
+                    buyItem(1); // 신의 축복
+                } else if (e.key === '2') {
+                    buyItem(2); // 스나이퍼 저격
+                } else if (e.key === '3') {
+                    buyItem(3); // 화염방사기
+                }
             } else if (e.key === 'r' || e.key === 'R') { // R키 - 뽑기
                 gameState.isGachaOpen = !gameState.isGachaOpen;
                 gameState.isShopOpen = false;
@@ -1701,17 +2236,64 @@
             }
         });
         
-        // 마우스 클릭 이벤트 (다시 플레이하기 버튼)
+        // 마우스 클릭 이벤트 (게임 전체에서 클릭 처리)
         canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            console.log('마우스 클릭 감지! 위치:', x, y, '게임 상태:', {
+                isGameOver: gameState.isGameOver,
+                isShopOpen: gameState.isShopOpen,
+                isGachaOpen: gameState.isGachaOpen
+            });
+            
             if (gameState.isGameOver) {
-                const rect = canvas.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                
                 // 다시 플레이하기 버튼 클릭 확인
                 if (x >= 300 && x <= 500 && y >= 450 && y <= 510) {
                     resetGame();
                     console.log('다시 플레이하기 버튼 클릭!');
+                }
+            } else if (gameState.isShopOpen) {
+                // 상점에서 아이템 클릭으로 구매
+                if (x >= 200 && x <= 600 && y >= 280 && y <= 360) {
+                    if (y >= 280 && y <= 310) {
+                        buyItem(1); // 신의 축복
+                        console.log('상점에서 신의 축복 클릭!');
+                    } else if (y >= 310 && y <= 340) {
+                        buyItem(2); // 스나이퍼 저격
+                        console.log('상점에서 스나이퍼 저격 클릭!');
+                    } else if (y >= 340 && y <= 370) {
+                        buyItem(3); // 화염방사기
+                        console.log('상점에서 화염방사기 클릭!');
+                    }
+                }
+            } else if (gameState.isGachaOpen) {
+                // 뽑기에서 뽑기 타입 클릭
+                if (x >= 200 && x <= 600 && y >= 200 && y <= 300) {
+                    if (y >= 200 && y <= 230) {
+                        performGacha(1); // 일반 뽑기
+                        console.log('일반 뽑기 클릭!');
+                    } else if (y >= 230 && y <= 260) {
+                        performGacha(2); // 고급 뽑기
+                        console.log('고급 뽑기 클릭!');
+                    } else if (y >= 260 && y <= 290) {
+                        performGacha(3); // 전설 뽑기
+                        console.log('전설 뽑기 클릭!');
+                    }
+                }
+            } else {
+                // 게임 진행 중 클릭 - 총알 발사
+                if (!gameState.isPaused) {
+                    const newBullet = {
+                        x: player.x + 30,
+                        y: player.y + 30,
+                        width: 15,
+                        height: 8,
+                        speed: 10
+                    };
+                    bullets.push(newBullet);
+                    console.log('마우스 클릭으로 총알 발사! 총알 수:', bullets.length, '위치:', newBullet.x, newBullet.y);
                 }
             }
         });
